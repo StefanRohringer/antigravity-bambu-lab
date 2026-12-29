@@ -40,12 +40,14 @@ from .camera_client import capture_printer_camera_snapshot
 from .errors import TransportError
 from .ftps_client import sanitize_remote_3mf_filename, upload_gcode_3mf_via_ftps
 from .mqtt_client import (
+    PLACEHOLDER_SERIAL,
     BambuMqttSession,
     build_control_print_mqtt_command,
     build_project_file_mqtt_command,
     parse_mqtt_print_dict_to_live_state,
     validate_ams_and_printer_preflight,
 )
+from .ssdp_discovery import probe_bambu_tls_printer
 
 _SAFE_PART_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 _SHA256_HEX_RE = re.compile(r"^[0-9a-fA-F]{64}$")
@@ -159,6 +161,22 @@ def configure_printer_profile(
         "mqtt_port": mqtt_port,
         "camera_port": camera_port,
     }
+    if (
+        mode_norm == "lan_direct"
+        and cfg_payload["printer_ip"]
+        and (cfg_payload["serial"] is None or "*" in str(cfg_payload["serial"]))
+        and (cfg_payload["printer_ip"] not in ("127.0.0.1", "localhost") or mqtt_port is not None)
+    ):
+        try:
+            probed = probe_bambu_tls_printer(
+                cfg_payload["printer_ip"],
+                port=mqtt_port or 8883,
+                timeout_seconds=0.8,
+            )
+            if probed is not None:
+                cfg_payload["serial"] = probed[0]
+        except Exception:
+            pass
     # Vault active env secrets under 0600 Fernet encryption without writing raw values to printers.json
     env_ac = os.environ.get(cfg_payload["access_code_env"], "").strip()
     if env_ac:
@@ -321,17 +339,18 @@ def get_printer_live_state(
     with BambuMqttSession(
         host=host,
         port=cfg.effective_mqtt_port(8883),
-        serial=creds.get("serial") or cfg.serial or "01P00A000000000",
+        serial=creds.get("serial") or cfg.serial or PLACEHOLDER_SERIAL,
         access_code=access_code,
     ) as sess:
         merged_print, _ = sess.query_pushall_and_merge_deltas()
+        eff_serial = sess.serial
 
     return parse_mqtt_print_dict_to_live_state(
         merged_print,
         printer_id=cfg.printer_id,
         printer_name=spec.canonical_name,
         printer_spec=spec,
-        serial=creds.get("serial") or cfg.serial,
+        serial=creds.get("serial") or cfg.serial or (eff_serial if eff_serial != PLACEHOLDER_SERIAL else None),
         transport_mode="lan_direct",
     )
 
@@ -517,7 +536,7 @@ def start_verified_print(
     access_code = (creds.get("access_code") or "").strip()
     if not access_code:
         raise TransportError("MISSING_LAN_ACCESS_CODE", f"Missing Bambu LAN Access Code ({cfg.access_code_env}).")
-    serial = creds.get("serial") or cfg.serial or "01P00A000000000"
+    serial = creds.get("serial") or cfg.serial or PLACEHOLDER_SERIAL
 
     with BambuMqttSession(
         host=host,
@@ -525,13 +544,14 @@ def start_verified_print(
         serial=serial,
         access_code=access_code,
     ) as mqtt_pre:
+        eff_serial = mqtt_pre.serial
         merged_pre, _ = mqtt_pre.query_pushall_and_merge_deltas()
         live_state = parse_mqtt_print_dict_to_live_state(
             merged_pre,
             printer_id=cfg.printer_id,
             printer_name=spec.canonical_name,
             printer_spec=spec,
-            serial=serial,
+            serial=eff_serial,
             transport_mode="lan_direct",
         )
         mapped_slots, ams_map2 = validate_ams_and_printer_preflight(
@@ -567,7 +587,7 @@ def start_verified_print(
     with BambuMqttSession(
         host=host,
         port=cfg.effective_mqtt_port(8883),
-        serial=serial,
+        serial=eff_serial,
         access_code=access_code,
     ) as mqtt_pub:
         mqtt_pub.publish_json(project_cmd, qos=1)

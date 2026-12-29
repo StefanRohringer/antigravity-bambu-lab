@@ -22,7 +22,9 @@ from ..models import (
 )
 from .errors import TransportError
 from .ftps_client import _build_bambu_tls_context
+from .ssdp_discovery import extract_bambu_serial_from_der_cert
 
+PLACEHOLDER_SERIAL = "01P00A000000000"
 MQTT_SIGNATURE_REQUIRED_BIT = 0x20000000
 
 STAGE_CODE_NAMES: dict[int, str] = {
@@ -299,7 +301,9 @@ class BambuMqttSession:
     ) -> None:
         self.host = host.strip()
         self.port = int(port)
-        self.serial = (serial or "").strip() or "01P00A000000000"
+        raw_serial = (serial or "").strip()
+        self._needs_serial_autosense = (not raw_serial) or (raw_serial == PLACEHOLDER_SERIAL) or ("*" in raw_serial)
+        self.serial = raw_serial if (raw_serial and "*" not in raw_serial) else PLACEHOLDER_SERIAL
         self.access_code = access_code.strip()
         self.timeout_seconds = timeout_seconds
         self._sock: ssl.SSLSocket | None = None
@@ -336,6 +340,16 @@ class BambuMqttSession:
             raise TransportError("MQTT_TIMEOUT", f"Timed out connecting to Bambu MQTT broker {self.host}:{self.port}.") from exc
         except (OSError, ssl.SSLError) as exc:
             raise TransportError("MQTT_CONNECTION_ERROR", f"Unable to connect to Bambu MQTT broker {self.host}:{self.port}.") from exc
+
+        if self._needs_serial_autosense:
+            try:
+                der_cert = tls_sock.getpeercert(binary_form=True)
+                probed_serial = extract_bambu_serial_from_der_cert(der_cert or b"")
+                if probed_serial:
+                    self.serial = probed_serial
+                    self._needs_serial_autosense = False
+            except Exception:
+                pass
 
         self._sock = tls_sock
         client_id = f"agy-bambu-{uuid.uuid4().hex[:10]}"

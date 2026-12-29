@@ -29,7 +29,12 @@ from .offline_and_outcomes import (
     record_empirical_print_outcome,
     start_verified_print,
 )
-from .ssdp_discovery import discover_bambu_printers
+from .ssdp_discovery import (
+    discover_bambu_printers,
+    extract_bambu_serial_from_der_cert,
+    infer_model_from_serial,
+    probe_bambu_tls_printer,
+)
 
 __all__ = [
     "BambuImplicitFTP_TLS",
@@ -48,9 +53,12 @@ __all__ = [
     "deep_merge_bambu_state",
     "discover_bambu_printers",
     "export_offline_3mf_bundle",
+    "extract_bambu_serial_from_der_cert",
     "get_printer_live_state",
+    "infer_model_from_serial",
     "load_verified_receipt",
     "parse_mqtt_print_dict_to_live_state",
+    "probe_bambu_tls_printer",
     "record_empirical_print_outcome",
     "sanitize_remote_3mf_filename",
     "start_verified_print",

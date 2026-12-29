@@ -301,3 +301,136 @@ def test_m4_local_bridge_airgap_export_and_gedruckt_calibration(tmp_path: Path, 
         finally:
             proc.terminate()
             proc.wait(timeout=5.0)
+
+
+def test_m4_tls_8883_cert_probe_notify_inference_and_auto_serial_resolution(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import shutil
+    import socket
+    import ssl
+    import threading
+
+    from bambu_runtime.transports import probe_bambu_tls_printer
+    from bambu_runtime.transports.ssdp_discovery import _parse_ssdp_packet
+    from tests.e2e.mock_bambu_harness.mqtt_broker import MockBambuMQTTBroker
+
+    # 1. Unsolicited NOTIFY packet without DevModel header infers P2S (N7) from 22E serial prefix
+    notify_pkt = (
+        "NOTIFY * HTTP/1.1\r\n"
+        "HOST: 239.255.255.250:1990\r\n"
+        "NT: urn:bambulab-com:device:3dprinter:1\r\n"
+        "USN: 22E00A987654321\r\n"
+        "Location: 192.168.178.44\r\n"
+        "\r\n"
+    ).encode("utf-8")
+    parsed_notify = _parse_ssdp_packet(notify_pkt, "192.168.178.44")
+    assert parsed_notify is not None
+    assert parsed_notify.model_id == "N7"
+    assert parsed_notify.printer_model == "Bambu Lab P2S"
+    assert parsed_notify.serial_masked == "22E***321"
+    assert parsed_notify.ip == "192.168.178.44"
+
+    # 2. Generate Bambu-style P2S certificate and non-Bambu NAS certificate via openssl
+    openssl_bin = shutil.which("openssl") or "/usr/bin/openssl"
+    bambu_cert = tmp_path / "bambu_p2s_cert.pem"
+    bambu_key = tmp_path / "bambu_p2s_key.pem"
+    nas_cert = tmp_path / "nas_cert.pem"
+    nas_key = tmp_path / "nas_key.pem"
+
+    for subj, c_path, k_path in (
+        ("/CN=22E00A987654321/O=BBL Technologies Co., Ltd", bambu_cert, bambu_key),
+        ("/CN=nas.local/O=Synology", nas_cert, nas_key),
+    ):
+        proc = subprocess.run(
+            [
+                openssl_bin,
+                "req",
+                "-x509",
+                "-newkey",
+                "rsa:2048",
+                "-nodes",
+                "-sha256",
+                "-days",
+                "2",
+                "-subj",
+                subj,
+                "-keyout",
+                str(k_path),
+                "-out",
+                str(c_path),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15.0,
+            check=True,
+        )
+        assert proc.returncode == 0
+
+    # 3. Real-printer-style MQTT broker with Bambu P2S cert + omitted serial auto-resolution
+    broker = MockBambuMQTTBroker(
+        cert_path=bambu_cert,
+        key_path=bambu_key,
+        serial="22E00A987654321",
+        access_code="Tpu95A88",
+        rtsps_port=0,
+        developer_mode=True,
+    )
+    broker_port = broker.start()
+    try:
+        probed = probe_bambu_tls_printer("127.0.0.1", port=broker_port, timeout_seconds=1.5)
+        assert probed is not None
+        probed_serial, discovered = probed
+        assert probed_serial == "22E00A987654321"
+        assert discovered.model_id == "N7"
+        assert discovered.printer_model == "Bambu Lab P2S"
+        assert discovered.serial_masked == "22E***321"
+
+        data_dir = tmp_path / "plugin_data_autoserial"
+        monkeypatch.setenv("BAMBU_LAN_ACCESS_CODE", "Tpu95A88")
+        cfg = configure_printer_profile(
+            printer_id="auto_p2s",
+            printer_model="Bambu Lab P2S",
+            transport_mode="lan_direct",
+            printer_ip="127.0.0.1",
+            serial=None,
+            mqtt_port=broker_port,
+            data_dir=data_dir,
+        )
+        assert cfg["serial_masked"] == "22E***321"
+        assert "Tpu95A88" not in json.dumps(cfg)
+
+        st = get_printer_live_state("auto_p2s", data_dir=data_dir)
+        assert st.connected is True
+        assert st.serial_masked == "22E***321"
+    finally:
+        broker.stop()
+
+    # 4. Non-Bambu TLS server on :8883 must be rejected cleanly
+    nas_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    nas_ctx.load_cert_chain(certfile=str(nas_cert), keyfile=str(nas_key))
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(2)
+    srv.settimeout(5.0)
+    nas_port = srv.getsockname()[1]
+
+    def _serve_nas() -> None:
+        try:
+            conn, _ = srv.accept()
+            with nas_ctx.wrap_socket(conn, server_side=True) as tls_c:
+                tls_c.settimeout(2.0)
+                tls_c.recv(16)
+        except Exception:
+            pass
+        finally:
+            srv.close()
+
+    t = threading.Thread(target=_serve_nas, daemon=True)
+    t.start()
+    try:
+        assert probe_bambu_tls_printer("127.0.0.1", port=nas_port, timeout_seconds=1.5) is None
+    finally:
+        t.join(timeout=3.0)
+
