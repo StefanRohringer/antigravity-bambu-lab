@@ -18,21 +18,63 @@ _MAX_INHERIT_DEPTH = 32
 _VIRTUAL_NOZZLE_RE = re.compile(r"^(.*?)\s+(0\.[2468])\s+nozzle$", re.IGNORECASE)
 
 
-def discover_local_bambu_studio_profile_dirs() -> list[Path]:
+def discover_local_bambu_studio_profile_dirs(
+    *,
+    slicer_bin: str | Path | None = None,
+    preferred_backend: str | None = None,
+) -> list[Path]:
     """Discover locally installed Bambu Studio / OrcaSlicer `BBL` profile directories at runtime (zero AGPL redistribution)."""
     home = Path.home()
-    candidates = (
+    xdg_cfg_raw = _clean_path_value(os.environ.get("XDG_CONFIG_HOME"))
+    xdg_cfg = Path(xdg_cfg_raw).expanduser() if xdg_cfg_raw else (home / ".config")
+
+    slicer_rel_candidates: list[Path] = []
+    if slicer_bin is not None and str(slicer_bin).strip():
+        sb_path = Path(str(slicer_bin).strip()).expanduser().resolve(strict=False)
+        slicer_rel_candidates.extend(
+            [
+                sb_path.parent / "resources" / "profiles" / "BBL",
+                sb_path.parent.parent / "Resources" / "profiles" / "BBL",
+                sb_path.parent.parent / "share" / "BambuStudio" / "resources" / "profiles" / "BBL",
+                sb_path.parent.parent / "share" / "OrcaSlicer" / "resources" / "profiles" / "BBL",
+            ]
+        )
+
+    bambu_candidates = (
+        xdg_cfg / "BambuStudio" / "system" / "BBL",
         home / ".config" / "BambuStudio" / "system" / "BBL",
+        home / ".config" / "BambuStudio-ubuntu" / "system" / "BBL",
+        home / ".local" / "share" / "BambuStudio" / "system" / "BBL",
         home / ".var" / "app" / "com.bambulab.BambuStudio" / "config" / "BambuStudio" / "system" / "BBL",
+        home / "snap" / "bambu-studio" / "current" / ".config" / "BambuStudio" / "system" / "BBL",
+        Path("/opt/BambuStudio/resources/profiles/BBL"),
+        Path("/opt/bambu-studio/resources/profiles/BBL"),
+        Path("/usr/share/BambuStudio/resources/profiles/BBL"),
         home / "Library" / "Application Support" / "BambuStudio" / "system" / "BBL",
         Path("/Applications/BambuStudio.app/Contents/Resources/profiles/BBL"),
         Path("/Applications/Bambu Studio.app/Contents/Resources/profiles/BBL"),
         home / "Applications" / "BambuStudio.app" / "Contents" / "Resources" / "profiles" / "BBL",
         home / "Applications" / "Bambu Studio.app" / "Contents" / "Resources" / "profiles" / "BBL",
+    )
+    orca_candidates = (
+        xdg_cfg / "OrcaSlicer" / "system" / "BBL",
         home / ".config" / "OrcaSlicer" / "system" / "BBL",
+        home / ".local" / "share" / "OrcaSlicer" / "system" / "BBL",
+        home / ".var" / "app" / "io.github.softfever.OrcaSlicer" / "config" / "OrcaSlicer" / "system" / "BBL",
+        home / ".var" / "app" / "com.orcaslicer.OrcaSlicer" / "config" / "OrcaSlicer" / "system" / "BBL",
+        Path("/opt/OrcaSlicer/resources/profiles/BBL"),
+        Path("/opt/orca-slicer/resources/profiles/BBL"),
+        Path("/usr/share/OrcaSlicer/resources/profiles/BBL"),
         home / "Library" / "Application Support" / "OrcaSlicer" / "system" / "BBL",
         Path("/Applications/OrcaSlicer.app/Contents/Resources/profiles/BBL"),
+        home / "Applications" / "OrcaSlicer.app" / "Contents" / "Resources" / "profiles" / "BBL",
     )
+
+    if preferred_backend == "orca_slicer_cli":
+        candidates: tuple[Path, ...] = (*slicer_rel_candidates, *orca_candidates, *bambu_candidates)
+    else:
+        candidates = (*slicer_rel_candidates, *bambu_candidates, *orca_candidates)
+
     found: list[Path] = []
     seen: set[Path] = set()
     for cand in candidates:
@@ -64,9 +106,20 @@ def get_bundled_bbl_profiles_dir(plugin_root: Path | None = None) -> Path:
 class BblProfileIndex:
     """Indexed repository of BBL `machine`, `process`, and `filament` JSON presets and templates."""
 
-    def __init__(self, profiles_root: Path) -> None:
+    def __init__(
+        self,
+        profiles_root: Path,
+        *,
+        prefer_local_bambu_studio: bool = False,
+        slicer_bin: str | Path | None = None,
+        preferred_backend: str | None = None,
+    ) -> None:
         self.profiles_root = profiles_root
+        self.prefer_local_bambu_studio = bool(prefer_local_bambu_studio)
+        self.slicer_bin = slicer_bin
+        self.preferred_backend = preferred_backend
         self.by_category: dict[str, dict[str, dict[str, Any]]] = {cat: {} for cat in PROFILE_CATEGORIES}
+        self.bundled_by_category: dict[str, dict[str, dict[str, Any]]] = {cat: {} for cat in PROFILE_CATEGORIES}
         self._load_all()
 
     def _index_directory(self, base_dir: Path, *, overwrite: bool) -> None:
@@ -74,6 +127,8 @@ class BblProfileIndex:
             cat_dir = base_dir / cat
             if not cat_dir.is_dir():
                 continue
+            cat_map = self.by_category[cat]
+            lower_to_key = {k.lower(): k for k in cat_map}
             for json_path in sorted(cat_dir.rglob("*.json")):
                 try:
                     doc = json.loads(json_path.read_text(encoding="utf-8"))
@@ -81,37 +136,134 @@ class BblProfileIndex:
                     continue
                 if not isinstance(doc, dict):
                     continue
+                # Skip machine_model catalog descriptors so they never shadow runnable machine presets/templates
+                if cat == "machine" and str(doc.get("type") or "").strip().lower() == "machine_model":
+                    continue
                 name = str(doc.get("name") or json_path.stem).strip()
-                if name and (overwrite or name not in self.by_category[cat]):
-                    self.by_category[cat][name] = doc
-                if json_path.stem not in self.by_category[cat]:
-                    self.by_category[cat][json_path.stem] = doc
+                if name:
+                    existing_key = lower_to_key.get(name.lower())
+                    if overwrite:
+                        if existing_key is not None and existing_key != name:
+                            cat_map.pop(existing_key, None)
+                        cat_map[name] = doc
+                        lower_to_key[name.lower()] = name
+                    elif existing_key is None:
+                        cat_map[name] = doc
+                        lower_to_key[name.lower()] = name
+                stem = json_path.stem.strip()
+                if stem:
+                    existing_stem_key = lower_to_key.get(stem.lower())
+                    if overwrite and name and stem.lower() == name.lower():
+                        pass
+                    elif overwrite and existing_stem_key is not None and existing_stem_key == stem:
+                        cat_map[stem] = doc
+                        lower_to_key[stem.lower()] = stem
+                    elif existing_stem_key is None:
+                        cat_map[stem] = doc
+                        lower_to_key[stem.lower()] = stem
 
     def _load_all(self) -> None:
         self._index_directory(self.profiles_root, overwrite=True)
-        # Supplement clean-room bundled defaults with any locally installed Bambu Studio / OrcaSlicer presets at runtime
+        self.bundled_by_category = copy.deepcopy(self.by_category)
+        # Supplement (or, for real Bambu Studio / OrcaSlicer CLI runs, overlay) with local system BBL profiles
         if not _clean_path_value(os.environ.get("BAMBU_PROFILES_ROOT")):
-            for extra_root in discover_local_bambu_studio_profile_dirs():
-                if extra_root != self.profiles_root.resolve(strict=False):
+            root_resolved = self.profiles_root.resolve(strict=False)
+            extra_roots = [
+                p
+                for p in discover_local_bambu_studio_profile_dirs(
+                    slicer_bin=self.slicer_bin,
+                    preferred_backend=self.preferred_backend,
+                )
+                if p != root_resolved
+            ]
+            if self.prefer_local_bambu_studio:
+                # Reverse order so highest-priority local slicer directory wins last over bundled clean-room fallbacks
+                for extra_root in reversed(extra_roots):
+                    self._index_directory(extra_root, overwrite=True)
+            else:
+                for extra_root in extra_roots:
                     self._index_directory(extra_root, overwrite=False)
+
+    @staticmethod
+    def _lookup_in_map(category: str, cat_map: dict[str, dict[str, Any]], requested_name: str) -> str | None:
+        clean = requested_name.strip()
+        if clean in cat_map:
+            return clean
+        lower_map = {k.lower(): k for k in cat_map}
+        return lower_map.get(clean.lower())
 
     def resolve_preset_name(self, category: str, requested_name: str) -> str:
         """Resolve exact or case-insensitive preset name within `category` or raise SlicerPipelineError."""
         if category not in self.by_category:
             raise SlicerPipelineError("INVALID_PROFILE_CATEGORY", f"Unknown profile category {category!r}.")
         cat_map = self.by_category[category]
-        clean = requested_name.strip()
-        if clean in cat_map:
-            return clean
-        lower_map = {k.lower(): k for k in cat_map}
-        if clean.lower() in lower_map:
-            return lower_map[clean.lower()]
-        # Support bare "Bambu PLA Basic" matching "Bambu PLA Basic @BBL P2S" or "@base" when unambiguous
+        matched = self._lookup_in_map(category, cat_map, requested_name)
+        if matched is not None:
+            return matched
         avail = sorted(k for k, v in cat_map.items() if str(v.get("instantiation", "false")).lower() == "true")
         raise SlicerPipelineError(
             f"UNKNOWN_{category.upper()}_PRESET",
             f"Unknown {category} preset {requested_name!r}. Available {category} presets: {', '.join(avail[:16])}",
         )
+
+    def _flatten_from_map(
+        self,
+        category: str,
+        canonical_name: str,
+        cat_map: dict[str, dict[str, Any]],
+        fallback_map: dict[str, dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        def _resolve_recursive(name: str, stack: tuple[str, ...]) -> dict[str, Any]:
+            if len(stack) > _MAX_INHERIT_DEPTH:
+                raise SlicerPipelineError("PROFILE_INHERITANCE_DEPTH", f"Profile inheritance depth > {_MAX_INHERIT_DEPTH} at {name!r}.")
+            resolved_key = self._lookup_in_map(category, cat_map, name)
+            source_map = cat_map
+            if resolved_key is None and fallback_map is not None:
+                resolved_key = self._lookup_in_map(category, fallback_map, name)
+                source_map = fallback_map
+            if resolved_key is None:
+                self.resolve_preset_name(category, name)
+                raise AssertionError("unreachable")
+            if resolved_key in stack:
+                cycle = " -> ".join([*stack, resolved_key])
+                raise SlicerPipelineError("PROFILE_INHERITANCE_CYCLE", f"Cyclic BBL profile inheritance: {cycle}")
+            preset = source_map[resolved_key]
+
+            merged: dict[str, Any] = {}
+            # Layer 1: Recursive `inherits` parent chain
+            parent_name = preset.get("inherits")
+            if isinstance(parent_name, str) and parent_name.strip():
+                merged.update(_resolve_recursive(parent_name.strip(), (*stack, resolved_key)))
+
+            # Layer 2: `include` template list (e.g. P2S's 6 G-code templates & 3-variant filament template)
+            raw_inc = preset.get("include")
+            inc_list: list[str] = []
+            if isinstance(raw_inc, str) and raw_inc.strip():
+                inc_list = [raw_inc.strip()]
+            elif isinstance(raw_inc, list):
+                inc_list = [str(x).strip() for x in raw_inc if str(x).strip()]
+
+            for inc_name in inc_list:
+                if (
+                    fallback_map is not None
+                    and self._lookup_in_map(category, cat_map, inc_name) is None
+                    and self._lookup_in_map(category, fallback_map, inc_name) is None
+                ):
+                    # Tolerate partial local OTA cache referencing an optional AppImage-internal include template
+                    continue
+                inc_resolved = _resolve_recursive(inc_name, (*stack, resolved_key))
+                for k, v in inc_resolved.items():
+                    if k not in ("name", "type", "from", "setting_id", "inherits", "include", "instantiation"):
+                        merged[k] = copy.deepcopy(v)
+
+            # Layer 3: Preset's own leaf keys
+            for k, v in preset.items():
+                if k not in ("inherits", "include", "instantiation"):
+                    merged[k] = copy.deepcopy(v)
+
+            return merged
+
+        return _resolve_recursive(canonical_name, ())
 
     def flatten(self, category: str, preset_name: str) -> dict[str, Any]:
         """Recursively flatten `inherits` -> `include` -> own keys identically to Bambu Studio `PresetBundle`."""
@@ -130,44 +282,27 @@ class BblProfileIndex:
             else:
                 raise
         cat_map = self.by_category[category]
+        bundled_map = self.bundled_by_category.get(category, {})
 
-        def _resolve_recursive(name: str, stack: tuple[str, ...]) -> dict[str, Any]:
-            if len(stack) > _MAX_INHERIT_DEPTH:
-                raise SlicerPipelineError("PROFILE_INHERITANCE_DEPTH", f"Profile inheritance depth > {_MAX_INHERIT_DEPTH} at {name!r}.")
-            if name in stack:
-                cycle = " -> ".join([*stack, name])
-                raise SlicerPipelineError("PROFILE_INHERITANCE_CYCLE", f"Cyclic BBL profile inheritance: {cycle}")
-            resolved_key = self.resolve_preset_name(category, name)
-            preset = cat_map[resolved_key]
+        try:
+            flat = self._flatten_from_map(
+                category,
+                canonical_name,
+                cat_map,
+                fallback_map=bundled_map if self.prefer_local_bambu_studio else None,
+            )
+        except SlicerPipelineError:
+            bundled_key = self._lookup_in_map(category, bundled_map, canonical_name) if self.prefer_local_bambu_studio else None
+            if bundled_key is not None:
+                flat = self._flatten_from_map(category, bundled_key, bundled_map, fallback_map=None)
+            else:
+                raise
 
-            merged: dict[str, Any] = {}
-            # Layer 1: Recursive `inherits` parent chain
-            parent_name = preset.get("inherits")
-            if isinstance(parent_name, str) and parent_name.strip():
-                merged.update(_resolve_recursive(parent_name.strip(), (*stack, resolved_key)))
+        if category == "machine" and "printer_model_id" not in flat:
+            bundled_key = self._lookup_in_map("machine", bundled_map, canonical_name)
+            if bundled_key is not None and "printer_model_id" in bundled_map[bundled_key]:
+                flat["printer_model_id"] = copy.deepcopy(bundled_map[bundled_key]["printer_model_id"])
 
-            # Layer 2: `include` template list (e.g. P2S's 6 G-code templates & 3-variant filament template)
-            raw_inc = preset.get("include")
-            inc_list: list[str] = []
-            if isinstance(raw_inc, str) and raw_inc.strip():
-                inc_list = [raw_inc.strip()]
-            elif isinstance(raw_inc, list):
-                inc_list = [str(x).strip() for x in raw_inc if str(x).strip()]
-
-            for inc_name in inc_list:
-                inc_resolved = _resolve_recursive(inc_name, (*stack, resolved_key))
-                for k, v in inc_resolved.items():
-                    if k not in ("name", "type", "from", "setting_id", "inherits", "include", "instantiation"):
-                        merged[k] = copy.deepcopy(v)
-
-            # Layer 3: Preset's own leaf keys
-            for k, v in preset.items():
-                if k not in ("inherits", "include", "instantiation"):
-                    merged[k] = copy.deepcopy(v)
-
-            return merged
-
-        flat = _resolve_recursive(canonical_name, ())
         flat["name"] = canonical_name
         flat["type"] = category
         flat["from"] = "system"

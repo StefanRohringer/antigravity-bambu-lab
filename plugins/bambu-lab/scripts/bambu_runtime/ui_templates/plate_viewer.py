@@ -143,14 +143,42 @@ def _extract_gcode_toolpaths_from_3mf(
     except Exception:
         return [], 0
 
+    has_layer_markers = False
+    in_header = False
+    in_config = False
+    for line in raw_gcode.splitlines():
+        s = line.strip()
+        if not s.startswith(";"):
+            continue
+        cup = s[1:].strip().upper()
+        if cup.startswith("HEADER_BLOCK_START"):
+            in_header = True
+        elif cup.startswith("HEADER_BLOCK_END"):
+            in_header = False
+        elif cup.startswith("CONFIG_BLOCK_START"):
+            in_config = True
+        elif cup.startswith("CONFIG_BLOCK_END"):
+            in_config = False
+        elif not (in_header or in_config) and (
+            cup in ("CHANGE_LAYER", "LAYER_CHANGE") or cup.startswith(("CHANGE_LAYER ", "LAYER_CHANGE "))
+        ):
+            has_layer_markers = True
+            break
+
     cur_x = 128.0
     cur_y = 128.0
     cur_z = 0.2
     cur_e = 0.0
+    abs_xyz = True
     rel_e = True
     feat_code = 0
     layer_idx = 0
     last_ext_z = -1.0
+    in_header = False
+    in_config = False
+    saw_first_layer = not has_layer_markers
+    in_end_gcode = False
+    current_feature_is_custom = False
     raw_segs: list[list[float | int]] = []
 
     for line in raw_gcode.splitlines():
@@ -159,32 +187,76 @@ def _extract_gcode_toolpaths_from_3mf(
             continue
         if s.startswith(";"):
             up = s[1:].strip()
+            cup = up.upper()
             low = up.lower()
-            if low.startswith("type:"):
-                feat_code = _classify_bambu_gcode_feature(up[5:])
-            elif low.startswith("change_layer") or low.startswith("layer_change"):
-                layer_idx += 1
+            if cup.startswith("HEADER_BLOCK_START"):
+                in_header = True
+            elif cup.startswith("HEADER_BLOCK_END"):
+                in_header = False
+            elif cup.startswith("CONFIG_BLOCK_START"):
+                in_config = True
+            elif cup.startswith("CONFIG_BLOCK_END"):
+                in_config = False
+            elif not (in_header or in_config):
+                if cup in ("CHANGE_LAYER", "LAYER_CHANGE") or cup.startswith(("CHANGE_LAYER ", "LAYER_CHANGE ")):
+                    saw_first_layer = True
+                    current_feature_is_custom = False
+                    layer_idx += 1
+                elif cup.startswith(("MACHINE_END_GCODE", "EXECUTABLE_BLOCK_END")) or "MACHINE: END" in cup:
+                    in_end_gcode = True
+                    current_feature_is_custom = True
+                elif low.startswith("type:"):
+                    raw_type = up[5:].strip()
+                    current_feature_is_custom = raw_type.lower() == "custom"
+                    if not current_feature_is_custom:
+                        feat_code = _classify_bambu_gcode_feature(raw_type)
             continue
         code_part = s.split(";", 1)[0].strip()
         if not code_part:
             continue
         tokens = code_part.split()
         cmd = tokens[0].upper()
+        if cmd == "G90":
+            abs_xyz = True
+            continue
+        if cmd == "G91":
+            abs_xyz = False
+            continue
         if cmd == "M82":
             rel_e = False
             continue
         if cmd == "M83":
             rel_e = True
             continue
+        if cmd == "G28":
+            axes = "".join(tokens[1:]).upper()
+            if not any(ax in axes for ax in ("X", "Y", "Z")):
+                cur_x = cur_y = cur_z = 0.0
+            else:
+                if "X" in axes:
+                    cur_x = 0.0
+                if "Y" in axes:
+                    cur_y = 0.0
+                if "Z" in axes:
+                    cur_z = 0.0
+            continue
         if cmd == "G92":
             for tok in tokens[1:]:
-                if tok[:1].upper() == "E":
-                    try:
-                        cur_e = float(tok[1:])
-                    except ValueError:
-                        pass
+                ax = tok[:1].upper()
+                try:
+                    val = float(tok[1:])
+                except ValueError:
+                    continue
+                if ax == "X":
+                    cur_x = val
+                elif ax == "Y":
+                    cur_y = val
+                elif ax == "Z":
+                    cur_z = val
+                elif ax == "E":
+                    cur_e = val
             continue
-        if cmd not in ("G0", "G1"):
+        if cmd not in ("G0", "G00", "G1", "G01"):
             continue
 
         nx, ny, nz = cur_x, cur_y, cur_z
@@ -197,13 +269,13 @@ def _extract_gcode_toolpaths_from_3mf(
             except ValueError:
                 continue
             if axis == "X":
-                nx = val
+                nx = val if abs_xyz else (cur_x + val)
                 has_xy = True
             elif axis == "Y":
-                ny = val
+                ny = val if abs_xyz else (cur_y + val)
                 has_xy = True
             elif axis == "Z":
-                nz = val
+                nz = val if abs_xyz else (cur_z + val)
             elif axis == "E":
                 if rel_e:
                     de = val
@@ -211,14 +283,17 @@ def _extract_gcode_toolpaths_from_3mf(
                     de = val - cur_e
                     cur_e = val
 
-        # Ignore front-edge purge line at Y < 6 mm when building 3D part preview
-        if de > 0.0001 and has_xy and not (cur_y < 6.0 and ny < 6.0 and nz <= 0.4):
+        is_service_macro = bool(has_layer_markers and (not saw_first_layer or in_end_gcode or current_feature_is_custom))
+        # Ignore start/end/custom calibration macros and front-edge purge line at Y < 6 mm when building 3D part preview
+        if not is_service_macro and de > 0.0001 and has_xy and not (cur_y < 6.0 and ny < 6.0 and nz <= 0.4):
             if last_ext_z < 0.0:
                 last_ext_z = nz
                 if layer_idx == 0:
                     layer_idx = 1
-            elif nz > last_ext_z + 0.03:
+            elif not has_layer_markers and nz > last_ext_z + 0.03:
                 layer_idx += 1
+                last_ext_z = nz
+            else:
                 last_ext_z = nz
             seg_len = ((nx - cur_x) ** 2 + (ny - cur_y) ** 2 + (nz - cur_z) ** 2) ** 0.5
             if seg_len >= 0.25:

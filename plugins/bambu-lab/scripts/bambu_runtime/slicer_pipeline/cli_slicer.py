@@ -138,6 +138,7 @@ def run_external_slicer_cli(
 
     sub_env = build_headless_subprocess_env()
     sub_env["PYTHONDONTWRITEBYTECODE"] = "1"
+    sub_env["LC_NUMERIC"] = "C"
     sub_env.setdefault("TMPDIR", str(scratch_dir))
     if not sub_env.get("SSL_CERT_FILE", "").strip():
         resolved_ca = _resolve_ssl_cert_file()

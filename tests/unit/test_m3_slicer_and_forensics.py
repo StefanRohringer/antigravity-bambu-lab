@@ -309,3 +309,173 @@ def test_runtime_local_bambu_studio_profile_discovery_supplements_without_overwr
     flat_pla = idx.flatten("filament", "Bambu PLA Basic @BBL P2S")
     assert float(flat_pla["filament_density"][0]) == pytest.approx(1.26)
 
+
+def test_prefer_local_bambu_studio_factory_gcode_and_forensic_service_zones(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import hashlib
+    import zipfile
+    from bambu_runtime.slicer_pipeline.fleet_registry import resolve_printer_model_spec
+    from bambu_runtime.slicer_pipeline.forensic_3mf import audit_and_seal_gcode_3mf
+    from bambu_runtime.ui_templates.plate_viewer import _extract_gcode_toolpaths_from_3mf
+
+    fake_home = tmp_path / "fake_home"
+    local_bbl = fake_home / ".config" / "BambuStudio" / "system" / "BBL"
+    (local_bbl / "machine").mkdir(parents=True)
+
+    factory_start = (
+        ";===== machine: P2S factory start =====\n"
+        "G90\nM83\nG28\n"
+        "G1 X65 Y265 Z20 F12000 ; rear poop-chute park\n"
+        "M109 S255 ; flush previous filament in poop chute\n"
+        "G1 E25 F300 ; poop-chute filament purge\n"
+        "M109 S160 ; anti-ooze bed-probing preheat\n"
+        "G1 X95 Y265 Z-2.5 F6000 ; silicone nozzle wiper recess\n"
+        "M1002 judge_flag g29_before_print_flag\n"
+        "G29 ; full mesh bed leveling\n"
+        "M1002 judge_flag extrude_cali_flag\n"
+        "M109 S220 ; active PLA print temperature\n"
+    )
+    (local_bbl / "machine" / "Bambu Lab P2S 0.4 nozzle template machine_start_gcode.json").write_text(
+        json.dumps(
+            {
+                "type": "machine",
+                "name": "Bambu Lab P2S 0.4 nozzle template machine_start_gcode",
+                "instantiation": "false",
+                "machine_start_gcode": factory_start,
+            }
+        ),
+        encoding="utf-8",
+    )
+    # Also verify machine_model catalog file does not shadow machine presets and partial OTA optional includes don't crash
+    (local_bbl / "machine" / "Bambu Lab P2S.json").write_text(
+        json.dumps({"type": "machine_model", "name": "Bambu Lab P2S", "model_id": "N7"}),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setenv("HOME", str(fake_home))
+    monkeypatch.delenv("BAMBU_PROFILES_ROOT", raising=False)
+
+    idx_cli = BblProfileIndex(get_bundled_bbl_profiles_dir(), prefer_local_bambu_studio=True)
+    flat_p2s = idx_cli.flatten("machine", "Bambu Lab P2S 0.4 nozzle")
+    assert "poop-chute filament purge" in flat_p2s["machine_start_gcode"]
+    assert "G29 ; full mesh bed leveling" in flat_p2s["machine_start_gcode"]
+    assert flat_p2s["printer_model_id"] == "N7"
+
+    # Slice a baseline 3MF with builtin planar slicer, then inject full factory start/end G-code + micro-part 450s prep
+    data_dir = tmp_path / "pdata"
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    monkeypatch.delenv("BAMBU_STUDIO_BIN", raising=False)
+    monkeypatch.delenv("ORCA_SLICER_BIN", raising=False)
+    cube_stl = write_binary_stl(trimesh.creation.box(extents=[12.0, 12.0, 2.2]), tmp_path / "micro_ring.stl")
+    base_res = auto_slice_and_audit(cube_stl, output_dir=tmp_path / "base_slice", data_dir=data_dir)
+    g3mf = Path(base_res.gcode_3mf_path)
+
+    factory_gcode = (
+        "; HEADER_BLOCK_START\n"
+        "; BambuStudio 02.08.00.50\n"
+        "; max_z_height: 0.40\n"
+        "; HEADER_BLOCK_END\n"
+        "; CONFIG_BLOCK_START\n"
+        "; layer_change_gcode = ; CHANGE_LAYER\n"
+        "; CONFIG_BLOCK_END\n"
+        "; TYPE:Custom\n"
+        + factory_start
+        + "M190 S55\n"
+        "; CHANGE_LAYER\n"
+        "; Z_HEIGHT: 0.2\n"
+        "; TYPE:Outer wall\n"
+        "G1 Z0.20 F3000\n"
+        "G1 X120.0 Y120.0 F9000\n"
+        "G1 X136.0 Y120.0 E0.45 F2400\n"
+        "G1 X136.0 Y136.0 E0.45 F2400\n"
+        "; CHANGE_LAYER\n"
+        "; Z_HEIGHT: 0.4\n"
+        "; TYPE:Custom\n"
+        "G91\nG1 Z0.4 F3000\nG90\nG1 X65 Y265 F12000 ; timelapse/wipe service move\n"
+        "; TYPE:Outer wall\n"
+        "G1 Z0.40 F3000\n"
+        "G1 X120.0 Y120.0 F9000\n"
+        "G1 X136.0 Y120.0 E0.45 F2400\n"
+        "G1 X136.0 Y136.0 E0.45 F2400\n"
+        "; TYPE:Custom\n"
+        ";===== machine: end =====\n"
+        "G1 X65 Y265 F12000\n"
+        "G1 Z256.0 F1200\n"
+        "M104 S0\nM140 S0\nM84\n"
+    ).encode("utf-8")
+    factory_md5 = hashlib.md5(factory_gcode).hexdigest().upper().encode("ascii")
+
+    slice_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        "<config><plate>"
+        '<metadata key="index" value="1"/>'
+        '<metadata key="printer_model_id" value="N7"/>'
+        '<metadata key="nozzle_diameters" value="0.4"/>'
+        '<metadata key="prediction" value="450"/>'
+        '<metadata key="weight" value="0.36"/>'
+        '<metadata key="outside" value="false"/>'
+        '<metadata key="support_used" value="false"/>'
+        '<filament id="1" tray_info_idx="GFA00" type="PLA" color="#00AE42" used_m="0.12" used_g="0.36"/>'
+        "</plate></config>\n"
+    ).encode("utf-8")
+
+    patched_3mf = tmp_path / "factory_micro.gcode.3mf"
+    with zipfile.ZipFile(g3mf, "r") as zin, zipfile.ZipFile(patched_3mf, "w", compression=zipfile.ZIP_DEFLATED) as zout:
+        for name in zin.namelist():
+            if name == "Metadata/plate_1.gcode":
+                zout.writestr(name, factory_gcode)
+            elif name == "Metadata/plate_1.gcode.md5":
+                zout.writestr(name, factory_md5)
+            elif name == "Metadata/slice_info.config":
+                zout.writestr(name, slice_xml)
+            else:
+                zout.writestr(name, zin.read(name))
+
+    p2s_spec = resolve_printer_model_spec("Bambu Lab P2S")
+    receipt = audit_and_seal_gcode_3mf(
+        patched_3mf,
+        printer_spec=p2s_spec,
+        part_intent="standard",
+        slicer_backend_used="bambu_studio_cli",
+        bed_type="Textured PEI Plate",
+        nozzle_diameter_mm=0.4,
+        receipts_dir=tmp_path / "receipts",
+        preview_output_dir=tmp_path / "previews",
+    )
+    assert receipt.checks_passed is True
+    # Poop-chute extrusion at Z=20 must NOT inflate printed part max_z_height_mm (0.40 mm)
+    assert receipt.max_z_height_mm == pytest.approx(0.40)
+
+    segs, total_layers = _extract_gcode_toolpaths_from_3mf(patched_3mf)
+    assert total_layers == 2
+    assert len(segs) == 4
+    assert all(119.0 <= float(s[0]) <= 137.0 and 119.0 <= float(s[1]) <= 137.0 for s in segs)
+
+    # Verify out-of-bounds move inside active print layer (`TYPE:Outer wall`) is still strictly rejected!
+    bad_gcode = factory_gcode.replace(b"G1 X136.0 Y120.0 E0.45 F2400", b"G1 X265.0 Y265.0 E0.45 F2400", 1)
+    bad_3mf = tmp_path / "bad_layer_bounds.gcode.3mf"
+    with zipfile.ZipFile(patched_3mf, "r") as zin, zipfile.ZipFile(bad_3mf, "w") as zout:
+        for name in zin.namelist():
+            if name == "Metadata/plate_1.gcode":
+                zout.writestr(name, bad_gcode)
+            elif name == "Metadata/plate_1.gcode.md5":
+                zout.writestr(name, hashlib.md5(bad_gcode).hexdigest().upper().encode("ascii"))
+            else:
+                zout.writestr(name, zin.read(name))
+
+    with pytest.raises(SlicerPipelineError) as exc_bounds:
+        audit_and_seal_gcode_3mf(
+            bad_3mf,
+            printer_spec=p2s_spec,
+            part_intent="standard",
+            slicer_backend_used="bambu_studio_cli",
+            bed_type="Textured PEI Plate",
+            nozzle_diameter_mm=0.4,
+            receipts_dir=tmp_path / "receipts_bad",
+            preview_output_dir=tmp_path / "previews_bad",
+        )
+    assert "build_volume_and_outside_flag" in exc_bounds.value.message
+
+

@@ -91,6 +91,114 @@ def _rewrite_zip_entries(zip_path: Path, replacements: dict[str, bytes]) -> None
     zip_path.write_bytes(buf.getvalue())
 
 
+def _has_active_layer_markers(gcode_text: str) -> bool:
+    """Return True if `gcode_text` has `; CHANGE_LAYER` / `; LAYER_CHANGE` markers outside header/config blocks."""
+    in_header = False
+    in_config = False
+    for raw_line in gcode_text.splitlines():
+        s = raw_line.strip()
+        if not s.startswith(";"):
+            continue
+        cup = s[1:].strip().upper()
+        if cup.startswith("HEADER_BLOCK_START"):
+            in_header = True
+            continue
+        if cup.startswith("HEADER_BLOCK_END"):
+            in_header = False
+            continue
+        if cup.startswith("CONFIG_BLOCK_START"):
+            in_config = True
+            continue
+        if cup.startswith("CONFIG_BLOCK_END"):
+            in_config = False
+            continue
+        if in_header or in_config:
+            continue
+        if cup in ("CHANGE_LAYER", "LAYER_CHANGE") or cup.startswith(("CHANGE_LAYER ", "LAYER_CHANGE ")):
+            return True
+    return False
+
+
+def _extract_print_extrusion_nozzle_temps(gcode_text: str, *, default_nozzle_c: float = 0.0) -> list[float]:
+    """Track active `M104`/`M109` hotend setpoints at actual print-layer extrusion moves (excluding service macros)."""
+    has_layer_markers = _has_active_layer_markers(gcode_text)
+    in_header = False
+    in_config = False
+    saw_first_layer = not has_layer_markers
+    in_end_gcode = False
+    current_feature_is_custom = False
+
+    abs_e = False
+    cur_e = 0.0
+    cur_nozzle_c = float(default_nozzle_c)
+    recorded: list[float] = []
+    seen_vals: set[float] = set()
+
+    for raw_line in gcode_text.splitlines():
+        s = raw_line.strip()
+        if not s:
+            continue
+        if s.startswith(";"):
+            cbody = s[1:].strip()
+            cup = cbody.upper()
+            if cup.startswith("HEADER_BLOCK_START"):
+                in_header = True
+            elif cup.startswith("HEADER_BLOCK_END"):
+                in_header = False
+            elif cup.startswith("CONFIG_BLOCK_START"):
+                in_config = True
+            elif cup.startswith("CONFIG_BLOCK_END"):
+                in_config = False
+            elif not (in_header or in_config):
+                if cup in ("CHANGE_LAYER", "LAYER_CHANGE") or cup.startswith(("CHANGE_LAYER ", "LAYER_CHANGE ")):
+                    saw_first_layer = True
+                    current_feature_is_custom = False
+                elif cup.startswith(("MACHINE_END_GCODE", "EXECUTABLE_BLOCK_END")) or "MACHINE: END" in cup:
+                    in_end_gcode = True
+                    current_feature_is_custom = True
+                elif cup.startswith("TYPE:"):
+                    current_feature_is_custom = cbody[5:].strip().lower() == "custom"
+            continue
+
+        code = s.split(";", 1)[0].strip()
+        if not code:
+            continue
+        m_noz = _NOZZLE_TEMP_CMD_RE.match(code)
+        if m_noz:
+            cur_nozzle_c = float(m_noz.group(1))
+            continue
+
+        cmd_m = _GCODE_CMD_RE.match(code)
+        if not cmd_m:
+            continue
+        cmd = cmd_m.group(1).upper()
+        rest = code[cmd_m.end() :]
+        if cmd == "M82":
+            abs_e = True
+            continue
+        if cmd == "M83":
+            abs_e = False
+            continue
+        if cmd == "G92":
+            for m_arg in _GCODE_XYZE_ARG_RE.finditer(rest):
+                if m_arg.group(1).upper() == "E":
+                    cur_e = float(m_arg.group(2))
+            continue
+        if cmd in ("G0", "G00", "G1", "G01", "G2", "G02", "G3", "G03"):
+            is_service_macro = bool(has_layer_markers and (not saw_first_layer or in_end_gcode or current_feature_is_custom))
+            for m_arg in _GCODE_XYZE_ARG_RE.finditer(rest):
+                if m_arg.group(1).upper() == "E":
+                    cmd_e = float(m_arg.group(2))
+                    is_pos_e = (cmd_e > cur_e + 1e-6) if abs_e else (cmd_e > 1e-6)
+                    cur_e = cmd_e if abs_e else (cur_e + cmd_e)
+                    if is_pos_e and not is_service_macro and cur_nozzle_c > 0.0:
+                        rounded = round(cur_nozzle_c, 2)
+                        if rounded not in seen_vals:
+                            seen_vals.add(rounded)
+                            recorded.append(cur_nozzle_c)
+    return recorded
+
+
 def _scan_gcode_xyz_bounds(
     gcode_text: str,
     *,
@@ -99,7 +207,14 @@ def _scan_gcode_xyz_bounds(
     bed_h: float,
     xy_margin_mm: float = 5.0,
 ) -> tuple[bool, float, float, bool, str | None]:
-    """Scan G-code motion lines (`G0`..`G3`) tracking `G90`/`G91`, `G28`, `G92`, and `M82`/`M83` against bed bounds."""
+    """Scan G-code motion lines (`G0`..`G3`) tracking `G90`/`G91`, `G28`, `G92`, and `M82`/`M83` against bed & service-zone bounds."""
+    has_layer_markers = _has_active_layer_markers(gcode_text)
+    in_header = False
+    in_config = False
+    saw_first_layer = not has_layer_markers
+    in_end_gcode = False
+    current_feature_is_custom = False
+
     abs_xyz = True
     abs_e = False
     cur_x = 0.0
@@ -110,11 +225,41 @@ def _scan_gcode_xyz_bounds(
     extrusion_max_z = 0.0
     has_z_move = False
 
-    min_x, max_x = -xy_margin_mm, bed_w + xy_margin_mm
-    min_y, max_y = -xy_margin_mm, bed_d + xy_margin_mm
+    print_min_x, print_max_x = -xy_margin_mm, bed_w + xy_margin_mm
+    print_min_y, print_max_y = -xy_margin_mm, bed_d + xy_margin_mm
+    # Bambu hardware service-zone bounds for start/end/filament-change/timelapse macros:
+    # A1 left wiper (X=-48.5mm), X1/P1/P2S/H2 rear poop chute & cutter (Y=265..280mm), rear nozzle-wipe recess (Z=-3.5mm)
+    svc_min_x, svc_max_x = -60.0, bed_w + 35.0
+    svc_min_y, svc_max_y = -35.0, bed_d + 40.0
+    svc_min_z, svc_max_z = -6.0, bed_h + 15.0
 
     for line_no, raw_line in enumerate(gcode_text.splitlines(), start=1):
-        code = raw_line.split(";", 1)[0].strip()
+        stripped = raw_line.strip()
+        if not stripped:
+            continue
+        if stripped.startswith(";"):
+            cbody = stripped[1:].strip()
+            cup = cbody.upper()
+            if cup.startswith("HEADER_BLOCK_START"):
+                in_header = True
+            elif cup.startswith("HEADER_BLOCK_END"):
+                in_header = False
+            elif cup.startswith("CONFIG_BLOCK_START"):
+                in_config = True
+            elif cup.startswith("CONFIG_BLOCK_END"):
+                in_config = False
+            elif not (in_header or in_config):
+                if cup in ("CHANGE_LAYER", "LAYER_CHANGE") or cup.startswith(("CHANGE_LAYER ", "LAYER_CHANGE ")):
+                    saw_first_layer = True
+                    current_feature_is_custom = False
+                elif cup.startswith(("MACHINE_END_GCODE", "EXECUTABLE_BLOCK_END")) or "MACHINE: END" in cup:
+                    in_end_gcode = True
+                    current_feature_is_custom = True
+                elif cup.startswith("TYPE:"):
+                    current_feature_is_custom = cbody[5:].strip().lower() == "custom"
+            continue
+
+        code = stripped.split(";", 1)[0].strip()
         if not code:
             continue
         cmd_m = _GCODE_CMD_RE.match(code)
@@ -164,6 +309,11 @@ def _scan_gcode_xyz_bounds(
             continue
 
         if cmd in ("G0", "G00", "G1", "G01", "G2", "G02", "G3", "G03"):
+            is_service_macro = bool(has_layer_markers and (not saw_first_layer or in_end_gcode or current_feature_is_custom))
+            min_x, max_x = (svc_min_x, svc_max_x) if is_service_macro else (print_min_x, print_max_x)
+            min_y, max_y = (svc_min_y, svc_max_y) if is_service_macro else (print_min_y, print_max_y)
+            min_z, max_z = (svc_min_z, svc_max_z) if is_service_macro else (-0.5, bed_h + 2.5)
+
             cmd_x: float | None = None
             cmd_y: float | None = None
             cmd_z: float | None = None
@@ -202,20 +352,21 @@ def _scan_gcode_xyz_bounds(
                     )
             if cmd_z is not None:
                 cur_z = cmd_z if abs_xyz else (cur_z + cmd_z)
-                has_z_move = True
-                travel_max_z = max(travel_max_z, cur_z)
-                if cur_z < -0.5 or cur_z > bed_h + 2.5:
+                if not is_service_macro:
+                    has_z_move = True
+                    travel_max_z = max(travel_max_z, cur_z)
+                if cur_z < min_z or cur_z > max_z:
                     return (
                         False,
                         travel_max_z,
                         extrusion_max_z,
                         has_z_move,
-                        f"G-code line {line_no} ({code!r}) moves Z={cur_z:.2f}mm outside [-0.5, {bed_h + 2.5:.1f}]mm",
+                        f"G-code line {line_no} ({code!r}) moves Z={cur_z:.2f}mm outside [{min_z:.1f}, {max_z:.1f}]mm",
                     )
             if cmd_e is not None:
                 is_pos_e = (cmd_e > cur_e + 1e-6) if abs_e else (cmd_e > 1e-6)
                 cur_e = cmd_e if abs_e else (cur_e + cmd_e)
-                if is_pos_e:
+                if is_pos_e and not is_service_macro:
                     extrusion_max_z = max(extrusion_max_z, cur_z)
                     if cur_z > bed_h + 0.5:
                         return (
@@ -576,15 +727,19 @@ def audit_and_seal_gcode_3mf(
         min_flow_bound, max_flow_bound = 2.0, 65.0
     else:
         min_flow_bound, max_flow_bound = 2.0, 120.0
+    # Factory Bambu Studio `prediction` includes ~5-7 min of start calibration/purge prep,
+    # which amortizes apparent g/h throughput on sub-5g micro-parts (e.g. 0.2-1.0g O-rings).
+    if 0.05 <= parsed_weight < 5.0 and 0 < prediction_s <= 1800:
+        min_flow_bound = min(min_flow_bound, 0.25)
     flow_ok = min_flow_bound <= flow_g_per_h <= max_flow_bound
     chk7_ok = mesh_manifold_ok and flow_ok and parsed_weight > 0.0
     checks_by_id["mesh_manifold_and_flow_plausibility"] = {
         "check_id": "mesh_manifold_and_flow_plausibility",
         "passed": chk7_ok,
         "message": (
-            f"Manifold 3D model verified; mass throughput {flow_g_per_h:.2f} g/h within [{min_flow_bound:.1f}, {max_flow_bound:.1f}] g/h."
+            f"Manifold 3D model verified; mass throughput {flow_g_per_h:.2f} g/h within [{min_flow_bound:.2f}, {max_flow_bound:.1f}] g/h."
             if chk7_ok
-            else f"Implausible flow rate ({flow_g_per_h:.3f} g/h outside [{min_flow_bound:.1f}, {max_flow_bound:.1f}] g/h) or non-manifold 3D model (manifold={mesh_manifold_ok})."
+            else f"Implausible flow rate ({flow_g_per_h:.3f} g/h outside [{min_flow_bound:.2f}, {max_flow_bound:.1f}] g/h) or non-manifold 3D model (manifold={mesh_manifold_ok})."
         ),
     }
 
@@ -593,20 +748,29 @@ def audit_and_seal_gcode_3mf(
     eff_bed = str(proj_cfg.get("curr_bed_type") or proj_cfg.get("bed_type") or bed_type).strip()
     bed_supported = eff_bed.lower() not in {b.lower() for b in printer_spec.unsupported_bed_types}
 
+    default_fil_noz = float(filaments[0].nozzle_temp_c) if filaments else 0.0
     nozzle_cmds = [float(m.group(1)) for m in _NOZZLE_TEMP_CMD_RE.finditer(gcode_text)]
+    print_extrusion_nozzle_temps = _extract_print_extrusion_nozzle_temps(gcode_text, default_nozzle_c=default_fil_noz)
     bed_cmds = [float(m.group(1)) for m in _BED_TEMP_CMD_RE.finditer(gcode_text)]
-    active_nozzle_temps = [t for t in nozzle_cmds if t > 155.0]  # exclude S0 cooldown & S140 standby preheat
+    active_nozzle_temps = (
+        print_extrusion_nozzle_temps
+        if print_extrusion_nozzle_temps
+        else [t for t in nozzle_cmds if t >= 170.0]
+    )
 
     all_nozzle_vals = [*nozzle_cmds, *(float(f.nozzle_temp_c) for f in filaments)]
+    print_nozzle_vals = [*(print_extrusion_nozzle_temps or []), *(float(f.nozzle_temp_c) for f in filaments)]
     all_bed_vals = [*bed_cmds, *(float(f.bed_temp_c) for f in filaments)]
     max_nozzle_c = max(all_nozzle_vals) if all_nozzle_vals else 0.0
-    min_active_nozzle_c = min(active_nozzle_temps) if active_nozzle_temps else (float(filaments[0].nozzle_temp_c) if filaments else 0.0)
+    max_print_nozzle_c = max(print_nozzle_vals) if print_nozzle_vals else max_nozzle_c
+    min_active_nozzle_c = min(active_nozzle_temps) if active_nozzle_temps else default_fil_noz
     max_bed_c = max(all_bed_vals) if all_bed_vals else 0.0
     min_bed_c = min(all_bed_vals) if all_bed_vals else 0.0
 
     primary_mat = filaments[0].filament_type.upper() if filaments else "PLA"
     mat_temp_ok = True
-    if primary_mat == "PLA" and (max_nozzle_c > 250.0 or max_bed_c > 75.0):
+    # Factory start/filament-change G-code briefly flushes poop chute up to 250-260C even on PLA before cooling to 220C for layers
+    if primary_mat == "PLA" and (max_print_nozzle_c > 250.0 or max_nozzle_c > 265.0 or max_bed_c > 75.0):
         mat_temp_ok = False
 
     enclosure_violations = [
@@ -967,8 +1131,15 @@ def auto_slice_and_audit(
     )
     bed_type = validate_bed_type_for_printer(plan.bed_type, printer_spec)
 
-    profile_index = BblProfileIndex(get_bundled_bbl_profiles_dir(paths.plugin_root))
+    slicer_bin, backend_used = _detect_external_slicer(data_dir)
+    profile_index = BblProfileIndex(
+        get_bundled_bbl_profiles_dir(paths.plugin_root),
+        prefer_local_bambu_studio=(slicer_bin is not None),
+        slicer_bin=slicer_bin,
+        preferred_backend=backend_used,
+    )
     flat_machine = profile_index.flatten("machine", plan.machine_preset)
+    flat_machine.setdefault("printer_model_id", printer_spec.model_id)
     flat_process = profile_index.flatten("process", plan.process_preset)
     adapt_flattened_profiles_for_nozzle(flat_machine, flat_process, eff_nozzle)
 
@@ -994,7 +1165,6 @@ def auto_slice_and_audit(
         flat_filaments.append(f_flat)
 
     # Step 3: Execute Headless Slicer (`bambu_studio_cli` / `orca_slicer_cli` or `builtin_planar_slicer`)
-    slicer_bin, backend_used = _detect_external_slicer(data_dir)
     out_gcode_3mf = out_dir / f"{slug}.gcode.3mf"
 
     if slicer_bin is not None:

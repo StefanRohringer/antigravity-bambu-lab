@@ -29,7 +29,7 @@ Use this skill when auditing 3D mesh printability, tuning slicer parameters (lay
 ## Why Recursive 3-Layer JSON Profile Flattening Is Mandatory
 
 Headless `bambu-studio --slice 0` does **not** resolve `"inherits"` chains (`fdm_machine_common` -> `Bambu Lab P2S` -> `Bambu Lab P2S 0.4 nozzle`), silently falling back to `filament_density = 0` (`weight = 0 g`) and a `200 × 200 mm` default bed.
-`bambu_auto_slice_and_audit` automatically flattens all 3 inheritance trees ([`machine`](./resources/profiles/BBL/machine/), [`process`](./resources/profiles/BBL/process/), [`filament`](./resources/profiles/BBL/filament/)) from [`resources/profiles/BBL/`](./resources/profiles/BBL/) into standalone zero-`"inherits"` JSON files before slicing, and honors optional `nozzle_diameter_mm` (`0.2`, `0.4`, `0.6`, or `0.8 mm`) alongside `overrides`.
+`bambu_auto_slice_and_audit` automatically flattens all 3 inheritance trees ([`machine`](./resources/profiles/BBL/machine/), [`process`](./resources/profiles/BBL/process/), [`filament`](./resources/profiles/BBL/filament/)) — prioritizing the user's locally installed Bambu Studio / OrcaSlicer `system/BBL` factory presets (full `machine_start_gcode` poop-chute purge, nozzle wipe, `G29` bed leveling, flow calibration, and `machine_end_gcode`) over bundled [`resources/profiles/BBL/`](./resources/profiles/BBL/) clean-room fallbacks whenever CLI slicing is active — into standalone zero-`"inherits"` JSON files (`LC_NUMERIC=C`), honoring optional `nozzle_diameter_mm` (`0.2`, `0.4`, `0.6`, or `0.8 mm`) and `overrides`.
 
 ## 8 Part-Intent Archetype Heuristics
 
