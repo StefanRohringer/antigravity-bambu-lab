@@ -7,7 +7,7 @@
 
 - **Full User Manual & 12 Copy-Paste Example Prompts:** **[`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)** ([Deutsch](docs/USER_GUIDE.de.md))
 - **Release History & Versioning:** **[`CHANGELOG.md`](CHANGELOG.md)** ([Deutsch](CHANGELOG.de.md)) · **[`VERSION`](VERSION)**
-- **Security, Privacy & Contributing:** **[`SECURITY.md`](SECURITY.md)** ([Deutsch](SECURITY.de.md)) · **[`PRIVACY.md`](PRIVACY.md)** ([Deutsch](PRIVACY.de.md)) · **[`CONTRIBUTING.md`](CONTRIBUTING.md)** ([Deutsch](CONTRIBUTING.md))
+- **Security, Privacy & Contributing:** **[`SECURITY.md`](SECURITY.md)** ([Deutsch](SECURITY.de.md)) · **[`PRIVACY.md`](PRIVACY.md)** ([Deutsch](PRIVACY.de.md)) · **[`CONTRIBUTING.md`](CONTRIBUTING.md)** ([Deutsch](CONTRIBUTING.de.md))
 
 ---
 
@@ -54,32 +54,32 @@
 
 ```text
 .
-├── VERSION                             # Canonical Semantic Version (1.0.0)
+├── VERSION                              # Canonical Semantic Version (1.0.0)
 ├── docs/
-│   ├── USER_GUIDE.md                   # Complete English user manual & 12 prompts
-│   └── USER_GUIDE.de.md                # Complete German user manual & 12 prompts
+│   ├── USER_GUIDE.md                    # Complete English user manual & 12 prompts
+│   └── USER_GUIDE.de.md                 # Complete German user manual & 12 prompts
 ├── scripts/
-│   └── validate_plugin.py              # Strict offline Antigravity v1 schema validator
-├── CHANGELOG.md / CHANGELOG.de.md      # Release history (English / Deutsch)
-├── CONTRIBUTING.md / CONTRIBUTING.de.md# Developer & release guide (English / Deutsch)
-├── SECURITY.md / SECURITY.de.md        # Hardware & credential security policy (English / Deutsch)
-├── PRIVACY.md / PRIVACY.de.md          # Local-first zero-telemetry privacy policy (EN / DE)
-├── LICENSE / THIRD_PARTY_NOTICES.md    # MIT License (Stefan Rohringer) & SPDX notices
-├── .agents/plugins.json                # Workspace auto-discovery manifest
+│   └── validate_plugin.py               # Strict offline Antigravity v1 schema validator
+├── CHANGELOG.md / CHANGELOG.de.md       # Release history (English / Deutsch)
+├── CONTRIBUTING.md / CONTRIBUTING.de.md # Developer & release guide (English / Deutsch)
+├── SECURITY.md / SECURITY.de.md         # Hardware & credential security policy (English / Deutsch)
+├── PRIVACY.md / PRIVACY.de.md           # Local-first zero-telemetry privacy policy (EN / DE)
+├── LICENSE / THIRD_PARTY_NOTICES.md     # MIT License (Stefan Rohringer) & SPDX notices
+├── .agents/plugins.json                 # Workspace auto-discovery manifest
 ├── plugins/
-│   └── bambu-lab/                      # Lean redistributable plugin (${PLUGIN_ROOT})
-│       ├── plugin.json                 # Strict Antigravity v1 manifest (MIT, v1.0.0)
-│       ├── README.md                   # Concise Marketplace Overview Card (~2.8 KB)
-│       ├── LICENSE                     # MIT License (Stefan Rohringer)
-│       ├── mcp_config.json             # Zero-bytecode MCP stdio launcher (bambu-lab_bambu)
-│       ├── hooks.json                  # Relative-path PreToolUse hardware safety hook
-│       ├── assets/logo.svg             # 128x128 square SVG icon (~10% transparent padding)
+│   └── bambu-lab/                       # Lean redistributable plugin (${PLUGIN_ROOT})
+│       ├── plugin.json                  # Strict Antigravity v1 manifest (MIT, v1.0.0)
+│       ├── README.md                    # Concise Marketplace Overview Card (~3.6 KB)
+│       ├── LICENSE                      # MIT License (Stefan Rohringer)
+│       ├── mcp_config.json              # Zero-bytecode MCP stdio launcher (bambu-lab_bambu)
+│       ├── hooks.json                   # Relative-path PreToolUse hardware safety hook
+│       ├── assets/logo.svg              # 128x128 square SVG icon (~10% transparent padding)
 │       ├── agents/bambu-print-engineer.md # Focused 3D CAD & Bambu slicer engineer agent
-│       ├── rules/AGENTS.md             # Slim (<2.5 KB) core safety & credential rules
-│       ├── scripts/                    # MCP server, PreToolUse hook, installer & bambu_runtime/
-│       └── skills/                     # 3 on-demand skills (design-to-print, dfm-slicing, connect)
-├── pyproject.toml                      # Workspace metadata (v1.0.0, MIT) & pytest configuration
-└── tests/                              # Unit, integration & 4-tier 204-test E2E suite
+│       ├── rules/AGENTS.md              # Slim (~2.7 KB) core safety & credential rules
+│       ├── scripts/                     # MCP server, PreToolUse hook, installer & bambu_runtime/
+│       └── skills/                      # 3 on-demand skills (design-to-print, dfm-slicing, connect)
+├── pyproject.toml                       # Workspace metadata (v1.0.0, MIT) & pytest configuration
+└── tests/                               # Unit, integration & 4-tier 204-test E2E suite
 ```
 
 ---
@@ -107,4 +107,4 @@ PYTHONDONTWRITEBYTECODE=1 python3 -B tests/e2e/run_e2e.py
 - **License:** Open Source under the **[MIT License](LICENSE)** — **Copyright (c) 2026 Stefan Rohringer** (see also [`plugins/bambu-lab/LICENSE`](plugins/bambu-lab/LICENSE)).
 - **Third-Party & Bambu Studio AGPL-3.0 Process Boundary:** [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 - **Hardware Security & Zero-Telemetry Privacy Policy (EN / DE):** [`SECURITY.md`](SECURITY.md) · [`PRIVACY.md`](PRIVACY.md).
-- **Trademark Notice:** *Bambu Lab*, *Bambu Studio*, *Bambu Handy*, *AMS*, and printer model designations (*P2S*, *X1C*, *P1S*, *A1*, *H2D*, etc.) are trademarks of **Shenzhen Tuozhu Technology Co., Ltd. (Bambu Lab)**. *3D Print Studio for Bambu Lab* is an independent open-source project and is not affiliated with, sponsored by, or endorsed by Bambu Lab.
+- **Trademark Notice:** *Bambu Lab*, *Bambu Studio*, *Bambu Handy*, *Bambu Connect*, *AMS*, and printer model designations (*P2S*, *X1C*, *P1S*, *A1*, *H2D*, etc.) are trademarks of **Shenzhen Tuozhu Technology Co., Ltd. (Bambu Lab)**. *3D Print Studio for Bambu Lab* is an independent open-source project and is not affiliated with, sponsored by, or endorsed by Bambu Lab.

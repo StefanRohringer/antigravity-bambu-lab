@@ -73,6 +73,7 @@ def test_mcp_config_json_stdio_entrypoint() -> None:
     bambu = cfg["mcpServers"]["bambu"]
     assert bambu["command"] == "python3"
     assert bambu["args"] == [
+        "-B",
         "${PLUGIN_ROOT}/scripts/bambu_mcp_server.py",
         "--data-dir",
         "${PLUGIN_DATA}",

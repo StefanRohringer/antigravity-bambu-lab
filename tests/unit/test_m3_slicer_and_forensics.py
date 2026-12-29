@@ -479,3 +479,95 @@ def test_prefer_local_bambu_studio_factory_gcode_and_forensic_service_zones(
     assert "build_volume_and_outside_flag" in exc_bounds.value.message
 
 
+def test_leading_dot_decimal_and_g2_g3_arc_extrusion_forensics_and_viewer(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from bambu_runtime.slicer_pipeline.fleet_registry import resolve_printer_model_spec
+    from bambu_runtime.slicer_pipeline.forensic_3mf import audit_and_seal_gcode_3mf
+    from bambu_runtime.ui_templates.plate_viewer import _extract_gcode_toolpaths_from_3mf
+
+    data_dir = tmp_path / "pdata_dot"
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    monkeypatch.delenv("BAMBU_STUDIO_BIN", raising=False)
+    monkeypatch.delenv("ORCA_SLICER_BIN", raising=False)
+
+    hook_stl = write_binary_stl(trimesh.creation.box(extents=[14.0, 10.0, 1.8]), tmp_path / "tpuhook.stl")
+    base_res = auto_slice_and_audit(hook_stl, part_intent="flexible_tpu", output_dir=tmp_path / "base", data_dir=data_dir)
+    base_3mf = Path(base_res.gcode_3mf_path)
+
+    # Every single extrusion value uses sub-1.0 leading-dot C++ GCodeWriter formatting (E.26298, E.084, E+.12) + G2/G3 arcs
+    dot_gcode = (
+        "; HEADER_BLOCK_START\n"
+        "; BambuStudio 02.08.00.50\n"
+        "; max_z_height: .60\n"
+        "; HEADER_BLOCK_END\n"
+        "; CONFIG_BLOCK_START\n"
+        "; layer_change_gcode = ; CHANGE_LAYER\n"
+        "; CONFIG_BLOCK_END\n"
+        "G90\nM83\nG28\n"
+        "M190 S40\nM109 S230\n"
+        "; CHANGE_LAYER\n"
+        "; Z_HEIGHT: .2\n"
+        "; TYPE:Outer wall\n"
+        "G1 Z.20 F3000\n"
+        "G1 X122.0 Y122.0 F6000\n"
+        "G1 X132.0 Y122.0 E.26298 F1800\n"
+        "G2 X136.0 Y126.0 I4.0 J0.0 E.084 F1800\n"
+        "G1 E-.8 F1800\n"
+        "; CHANGE_LAYER\n"
+        "; Z_HEIGHT: .6\n"
+        "; TYPE:Inner wall\n"
+        "G3 Z.60 X132.0 Y130.0 I-4.0 J0.0 E+.12 F1800\n"
+        "M104 S0\nM140 S0\nM84\n"
+    ).encode("utf-8")
+    dot_md5 = hashlib.md5(dot_gcode).hexdigest().upper().encode("ascii")
+
+    slice_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        "<config><plate>"
+        '<metadata key="index" value="1"/>'
+        '<metadata key="printer_model_id" value="N7"/>'
+        '<metadata key="nozzle_diameters" value="0.4"/>'
+        '<metadata key="prediction" value="420"/>'
+        '<metadata key="weight" value="0.49"/>'
+        '<metadata key="outside" value="false"/>'
+        '<metadata key="support_used" value="false"/>'
+        '<filament id="1" tray_info_idx="GFU99" type="TPU" color="#111111" used_m="0.16" used_g="0.49"/>'
+        "</plate></config>\n"
+    ).encode("utf-8")
+
+    tpu_3mf = tmp_path / "TPUHOOK01_v2_werkprofil.gcode.3mf"
+    with zipfile.ZipFile(base_3mf, "r") as zin, zipfile.ZipFile(tpu_3mf, "w", compression=zipfile.ZIP_DEFLATED) as zout:
+        for name in zin.namelist():
+            if name == "Metadata/plate_1.gcode":
+                zout.writestr(name, dot_gcode)
+            elif name == "Metadata/plate_1.gcode.md5":
+                zout.writestr(name, dot_md5)
+            elif name == "Metadata/slice_info.config":
+                zout.writestr(name, slice_xml)
+            else:
+                zout.writestr(name, zin.read(name))
+
+    p2s_spec = resolve_printer_model_spec("Bambu Lab P2S")
+    receipt = audit_and_seal_gcode_3mf(
+        tpu_3mf,
+        printer_spec=p2s_spec,
+        part_intent="flexible_tpu",
+        slicer_backend_used="bambu_studio_cli",
+        bed_type="Textured PEI Plate",
+        nozzle_diameter_mm=0.4,
+        receipts_dir=tmp_path / "receipts_dot",
+        preview_output_dir=tmp_path / "previews_dot",
+    )
+    assert receipt.checks_passed is True
+    chk10 = next(c for c in receipt.check_results if c["check_id"] == "gcode_start_end_completeness")
+    assert chk10["passed"] is True
+    assert receipt.max_z_height_mm == pytest.approx(0.60)
+
+    segs, total_layers = _extract_gcode_toolpaths_from_3mf(tpu_3mf)
+    assert len(segs) == 3
+    assert total_layers == 2
+
+
+

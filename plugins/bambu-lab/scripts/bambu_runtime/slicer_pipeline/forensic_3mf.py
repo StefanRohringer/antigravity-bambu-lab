@@ -58,8 +58,11 @@ from .profile_flattener import (
 
 _NOZZLE_TEMP_CMD_RE = re.compile(r"^\s*M10[49]\b[^;\n]*?\bS([0-9]+(?:\.[0-9]+)?)", re.MULTILINE)
 _BED_TEMP_CMD_RE = re.compile(r"^\s*M1[49]0\b[^;\n]*?\bS([0-9]+(?:\.[0-9]+)?)", re.MULTILINE)
-_MAX_Z_HEADER_RE = re.compile(r";\s*max_z_height\s*:\s*([0-9]+(?:\.[0-9]+)?)", re.IGNORECASE)
-_EXTRUSION_MOVE_RE = re.compile(r"^\s*G1\b[^;\n]*?\bE([0-9]+(?:\.[0-9]+)?)", re.MULTILINE)
+_MAX_Z_HEADER_RE = re.compile(r";\s*max_z_height\s*:\s*([0-9]+(?:\.[0-9]*)?|\.[0-9]+)", re.IGNORECASE)
+_EXTRUSION_MOVE_RE = re.compile(
+    r"^\s*G0?[123]\b[^;\n]*?(?<![A-Za-z0-9_.])E\s*([+]?(?:\d+(?:\.\d*)?|\.\d+))",
+    re.MULTILINE | re.IGNORECASE,
+)
 _GCODE_CMD_RE = re.compile(r"^([GM]\d+(?:\.\d+)?)\b", re.IGNORECASE)
 _GCODE_XYZE_ARG_RE = re.compile(r"(?<![A-Za-z0-9_.])([XYZE])\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))", re.IGNORECASE)
 _PRINTER_MODEL_NOZZLE_SUFFIX_RE = re.compile(r"\s+(0\.[2468])\s+nozzle$", re.IGNORECASE)
@@ -848,7 +851,7 @@ def audit_and_seal_gcode_3mf(
     }
 
     # Check 10: G-Code Start/Extrusion/End Completeness
-    has_extrusion = bool(_EXTRUSION_MOVE_RE.search(gcode_text))
+    has_extrusion = any(float(m.group(1)) > 1e-6 for m in _EXTRUSION_MOVE_RE.finditer(gcode_text))
     has_cooldown = ("M104 S0" in gcode_text) or ("M109 S0" in gcode_text)
     chk10_ok = len(gcode_text) > 64 and has_extrusion and has_cooldown
     checks_by_id["gcode_start_end_completeness"] = {

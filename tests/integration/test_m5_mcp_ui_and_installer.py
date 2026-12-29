@@ -221,3 +221,40 @@ def test_m5_skills_frontmatter_and_install_global_sh(tmp_path: Path) -> None:
         script_path=installed_hook,
     )
     assert rc == 0 and hook_doc is not None and hook_doc["decision"] == "allow"
+
+
+def test_m5_mcp_stdio_hot_reloads_bambu_runtime_on_mtime_increase(tmp_path: Path) -> None:
+    import os
+
+    hot_plugin = tmp_path / "hot_installed_plugin"
+    hot_data = tmp_path / "hot_plugin_data"
+    inst = run_install_global(["--target-dir", str(hot_plugin)])
+    assert inst.returncode == 0, inst.stderr
+
+    hot_mcp_script = hot_plugin / "scripts" / "bambu_mcp_server.py"
+    fleet_py = hot_plugin / "scripts" / "bambu_runtime" / "slicer_pipeline" / "fleet_registry.py"
+    assert fleet_py.is_file()
+
+    with McpStdioClient(data_dir=hot_data, script_path=hot_mcp_script) as client:
+        first = client.call_tool("bambu_setup_environment", {"install_missing_python_deps": False})
+        assert first["is_error"] is False
+        assert first["result"]["supported_printers"][0]["default_bed_type"] == "Textured PEI Plate"
+
+        # Simulate `git pull && install_global.sh` updating a bambu_runtime module while MCP stdio stays running
+        old_stat = fleet_py.stat()
+        updated_src = fleet_py.read_text(encoding="utf-8").replace(
+            'default_bed_type="Textured PEI Plate"',
+            'default_bed_type="Textured PEI HotReload"',
+            1,
+        )
+        fleet_py.write_text(updated_src, encoding="utf-8")
+        new_ns = max(fleet_py.stat().st_mtime_ns, old_stat.st_mtime_ns) + 1_000_000_000
+        os.utime(fleet_py, ns=(new_ns, new_ns))
+
+        second = client.call_tool("bambu_setup_environment", {"install_missing_python_deps": False})
+        assert second["is_error"] is False
+        assert second["result"]["supported_printers"][0]["default_bed_type"] == "Textured PEI HotReload"
+
+    assert not list(hot_plugin.rglob("__pycache__"))
+    assert not list(hot_plugin.rglob("*.pyc"))
+

@@ -256,7 +256,7 @@ def _extract_gcode_toolpaths_from_3mf(
                 elif ax == "E":
                     cur_e = val
             continue
-        if cmd not in ("G0", "G00", "G1", "G01"):
+        if cmd not in ("G0", "G00", "G1", "G01", "G2", "G02", "G3", "G03"):
             continue
 
         nx, ny, nz = cur_x, cur_y, cur_z
@@ -395,7 +395,7 @@ def render_plate_viewer_3d_html(
     elif slice_sha256 is not None and str(slice_sha256).strip():
         receipt = load_verified_receipt(slice_sha256, data_dir=data_dir)
         stage_badge = "STAGE 2 · SLICED PLATE"
-        stage_badge_de = "STUFE 2 · GESLICTE PLATTE"
+        stage_badge_de = "STUFE 2 · GESLICETE PLATTE"
         gcode_path = Path(receipt.gcode_3mf_path)
         part_name = gcode_path.name
         printer_model = receipt.printer_model

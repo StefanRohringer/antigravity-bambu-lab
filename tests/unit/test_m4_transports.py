@@ -322,15 +322,15 @@ def test_m4_tls_8883_cert_probe_notify_inference_and_auto_serial_resolution(
         "HOST: 239.255.255.250:1990\r\n"
         "NT: urn:bambulab-com:device:3dprinter:1\r\n"
         "USN: 22E00A987654321\r\n"
-        "Location: 192.168.178.44\r\n"
+        "Location: 192.168.1.44\r\n"
         "\r\n"
     ).encode("utf-8")
-    parsed_notify = _parse_ssdp_packet(notify_pkt, "192.168.178.44")
+    parsed_notify = _parse_ssdp_packet(notify_pkt, "192.168.1.44")
     assert parsed_notify is not None
     assert parsed_notify.model_id == "N7"
     assert parsed_notify.printer_model == "Bambu Lab P2S"
     assert parsed_notify.serial_masked == "22E***321"
-    assert parsed_notify.ip == "192.168.178.44"
+    assert parsed_notify.ip == "192.168.1.44"
 
     # 2. Generate Bambu-style P2S certificate and non-Bambu NAS certificate via openssl
     openssl_bin = shutil.which("openssl") or "/usr/bin/openssl"

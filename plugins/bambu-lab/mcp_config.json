@@ -3,6 +3,7 @@
     "bambu": {
       "command": "python3",
       "args": [
+        "-B",
         "${PLUGIN_ROOT}/scripts/bambu_mcp_server.py",
         "--data-dir",
         "${PLUGIN_DATA}"

@@ -15,9 +15,8 @@
 
 ## 2. Semantic Versioning (`MAJOR.MINOR.PATCH`)
 
-When bumping the release version (e.g. `1.0.0` → `1.1.0`), update all four files in lockstep (enforced automatically by `tests/unit/test_m1_manifests_and_rules.py`):
+When bumping the release version (e.g. `1.0.0` → `1.1.0`), update all three files in lockstep (enforced automatically by `tests/unit/test_m1_manifests_and_rules.py`):
 - `VERSION`
-- `plugins/bambu-lab/VERSION`
 - `plugins/bambu-lab/plugin.json` (`"version"`)
 - `pyproject.toml` (`version`)
 - Document changes in `CHANGELOG.md` and `CHANGELOG.de.md`, then tag the release commit as `vX.Y.Z`.

@@ -241,6 +241,7 @@ if __name__ == "__main__":
     _maybe_bootstrap_reexec()
 
 _THIS_DIR = Path(__file__).resolve().parent
+SCRIPTS_DIR = _THIS_DIR
 if str(_THIS_DIR) not in sys.path:
     sys.path.insert(0, str(_THIS_DIR))
 
@@ -274,8 +275,64 @@ def _resolve_server_version() -> str:
     return "1.0.0"
 
 
+def _scan_bambu_runtime_max_mtime_ns(runtime_dir: Path | None = None) -> int:
+    target_dir = (SCRIPTS_DIR / "bambu_runtime") if runtime_dir is None else runtime_dir
+    max_ns = 0
+    with contextlib.suppress(OSError):
+        if target_dir.is_dir():
+            for py_file in target_dir.rglob("*.py"):
+                with contextlib.suppress(OSError):
+                    st_ns = py_file.stat().st_mtime_ns
+                    if st_ns > max_ns:
+                        max_ns = st_ns
+    return max_ns
+
+
 SERVER_VERSION: str = _resolve_server_version()
 _FLEET_REGISTRY_MOD: Any = None
+_LAST_RUNTIME_MTIME_NS: int = _scan_bambu_runtime_max_mtime_ns()
+
+
+def _maybe_hot_reload_bambu_runtime() -> bool:
+    """Hot-reload `bambu_runtime.*` in-place when on-disk `.py` mtime increases (zero App restart on upgrade)."""
+    global _LAST_RUNTIME_MTIME_NS, _FLEET_REGISTRY_MOD, SERVER_VERSION
+    global discover_binaries, ensure_runtime_venv, probe_python_modules, resolve_plugin_paths
+    global DEFAULT_PRINTER_ID, DEFAULT_PRINTER_MODEL, REDACTED_PLACEHOLDER
+    global ModelsValidationError, infer_printer_model_id, is_sensitive_secret_key
+
+    cur_mtime_ns = _scan_bambu_runtime_max_mtime_ns()
+    if cur_mtime_ns <= 0:
+        return False
+    if _LAST_RUNTIME_MTIME_NS == 0:
+        _LAST_RUNTIME_MTIME_NS = cur_mtime_ns
+        return False
+    if cur_mtime_ns <= _LAST_RUNTIME_MTIME_NS:
+        return False
+
+    _LAST_RUNTIME_MTIME_NS = cur_mtime_ns
+    sys.dont_write_bytecode = True
+    importlib.invalidate_caches()
+    for mod_key in list(sys.modules):
+        if mod_key == "bambu_runtime" or mod_key.startswith("bambu_runtime."):
+            sys.modules.pop(mod_key, None)
+    _FLEET_REGISTRY_MOD = None
+    SERVER_VERSION = _resolve_server_version()
+
+    with contextlib.suppress(Exception):
+        from bambu_runtime import env_bootstrap as _eb
+        from bambu_runtime import models as _md
+
+        discover_binaries = _eb.discover_binaries
+        ensure_runtime_venv = _eb.ensure_runtime_venv
+        probe_python_modules = _eb.probe_python_modules
+        resolve_plugin_paths = _eb.resolve_plugin_paths
+        DEFAULT_PRINTER_ID = _md.DEFAULT_PRINTER_ID
+        DEFAULT_PRINTER_MODEL = _md.DEFAULT_PRINTER_MODEL
+        REDACTED_PLACEHOLDER = _md.REDACTED_PLACEHOLDER
+        ModelsValidationError = _md.ValidationError
+        infer_printer_model_id = _md.infer_printer_model_id
+        is_sensitive_secret_key = _md.is_sensitive_secret_key
+    return True
 
 
 def _load_fleet_registry() -> Any:
@@ -1254,6 +1311,7 @@ def execute_tool_safely(
     captured_out = io.StringIO()
     try:
         with contextlib.redirect_stdout(captured_out):
+            _maybe_hot_reload_bambu_runtime()
             result = dispatch_tool_call(tool_name, arguments, data_dir=data_dir)
         envelope = {
             "ok": True,

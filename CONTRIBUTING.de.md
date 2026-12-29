@@ -15,9 +15,8 @@
 
 ## 2. Semantische Versionierung (`MAJOR.MINOR.PATCH`)
 
-Bei jedem Versionssprung (z. B. `1.0.0` → `1.1.0`) müssen folgende vier Dateien synchron aktualisiert werden (automatisch geprüft durch `tests/unit/test_m1_manifests_and_rules.py`):
+Bei jedem Versionssprung (z. B. `1.0.0` → `1.1.0`) müssen folgende drei Dateien synchron aktualisiert werden (automatisch geprüft durch `tests/unit/test_m1_manifests_and_rules.py`):
 - `VERSION`
-- `plugins/bambu-lab/VERSION`
 - `plugins/bambu-lab/plugin.json` (`"version"`)
 - `pyproject.toml` (`version`)
 - Änderungen in `CHANGELOG.md` und `CHANGELOG.de.md` eintragen und den Release-Commit mit `vX.Y.Z` taggen.

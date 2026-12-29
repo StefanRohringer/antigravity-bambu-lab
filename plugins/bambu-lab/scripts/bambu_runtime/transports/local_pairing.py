@@ -183,7 +183,7 @@ def run_localhost_ephemeral_pairing_vault(
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bambu Lab — Secure Local Access Code Vault</title>
+<title>3D Print Studio for Bambu Lab — Local Access Code Vault</title>
 <style>
   body {{ margin:0; font-family:system-ui,-apple-system,sans-serif; background:#0f172a; color:#f8fafc; display:flex; min-height:100vh; align-items:center; justify-content:center; }}
   .card {{ background:#1e293b; border:1px solid #334155; border-radius:14px; padding:24px 28px; max-width:440px; width:92%; box-shadow:0 20px 40px rgba(0,0,0,.45); }}

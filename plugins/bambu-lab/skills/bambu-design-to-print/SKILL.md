@@ -18,7 +18,7 @@ Use this skill whenever the user describes an object, bracket, enclosure, replac
 
 1. **Bootstrap & Discover Active Environment**:
    - Call `bambu_setup_environment()` once if tool availability or printer configuration is unknown; if `ready` is `false` on a fresh machine, call `bambu_setup_environment(install_missing_python_deps=True)` once to provision `${PLUGIN_DATA}/venv`.
-   - Check active printer connectivity and loaded AMS / external spool (`vt_tray` `254`) filament via `bambu_get_printer_state(printer_id="default")` (see [`bambu-printer-connect`](../bambu-printer-connect/SKILL.md) for safe `<credential-card>` onboarding and transport switching).
+   - Check active printer connectivity and loaded AMS / external spool (`vt_tray` `254`) filament via `bambu_get_printer_state(printer_id="default")` (see [`bambu-printer-connect`](../bambu-printer-connect/SKILL.md) for zero-restart `prompt_access_code_gui=True` local desktop pairing, remote `<credential-card>` fallback, and transport switching).
 
 2. **Choose the Optimal 3D Modeling Backend (Dual-Path Interop)**:
    - **External Antigravity CAD / 3D Plugins First**: If a dedicated CAD, OpenSCAD, FreeCAD, Blender, Tripo-3D, or Meshy MCP tool is connected in the workspace and fits the part, invoke it and pass its output `.step`, `.3mf`, `.stl`, `.obj`, `.glb`, or `.blend` file directly into `bambu_ingest_and_verify_model`.
@@ -42,5 +42,5 @@ Use this skill whenever the user describes an object, bracket, enclosure, replac
 
 5. **Stage 3 — Gated Print Dispatch (`PreToolUse` `force_ask`) or Air-Gap `.gcode.3mf` Export**:
    - **Live LAN / Local Bridge**: Only after explicit Stage 2 user confirmation, call `bambu_start_print(slice_sha256=slice_sha256, printer_id="default", use_ams=..., ams_slot_mapping=..., human_confirmed=True)` (which also triggers the uncacheable native Antigravity App `force_ask` confirmation dialog).
-   - **Air-Gap / Local Slicer Handoff (`offline_3mf`)**: Call `bambu_export_offline_3mf(slice_sha256=slice_sha256, part_id="PART01", version=1)` to write `<ID>_v<n>.gcode.3mf` + `<ID>_v<n>.stl` into `druckdateien/`.
+   - **Air-Gap / Local Slicer Handoff (`offline_3mf`)**: Call `bambu_export_offline_3mf(slice_sha256=slice_sha256, part_id="PART01", version=1, open_in_bambu_studio=..., open_in_bambu_connect=...)` to write `<ID>_v<n>.gcode.3mf` + `<ID>_v<n>.stl` into `druckdateien/` — pass `open_in_bambu_studio=True` (Linux & macOS) or `open_in_bambu_connect=True` (`bambu-connect://import-file`, macOS 13+) whenever the user asks in chat to open the finished plate directly in Bambu Studio or Bambu Connect.
    - **Post-Print Empirical Feedback (`gedruckt`)**: When the user reports real print weight/time or fit feedback (e.g. `gedruckt PART01 ok 41g 1h50` or `fehl`), call `bambu_record_print_outcome(...)` to calibrate future estimates and generate targeted v2 CAD/slicer fixes.

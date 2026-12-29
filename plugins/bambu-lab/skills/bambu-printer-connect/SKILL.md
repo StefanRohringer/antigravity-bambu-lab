@@ -50,7 +50,7 @@ In headless remote cloud VMs without a local desktop display, emit `<credential-
    - Discover via `bambu_discover_printers()` or accept the printer IP.
    - **Touchscreen setup**:
      - **Bambu Lab P2S / H2 / X1**: **Settings → LAN Only** (`Einstellungen → Nur LAN`) → **LAN Only Mode: ON**, **Developer Mode: ON**, and **LAN Only Liveview: ON** (enables `:322` RTSPS Digest/H.264 1080p camera; Liveview also works independently when LAN Only Mode is OFF).
-     - **Bambu Lab P1 / A1**: **Settings → WLAN (or LAN Only)** → **LAN Only Mode: ON** → **Developer Mode: ON**.
+     - **Bambu Lab A1 / A1 Mini**: **Settings → Page 3** → **LAN Only Mode: ON** → **Developer Mode: ON** · **P1S / P1P**: **Settings → WLAN** → **LAN Only Mode: ON** → **Developer Mode: ON**.
    - **Storage requirement & FAT32 formatting for direct Wi-Fi FTPS (`:990`)**:
      - On **P2S / H2-series**, insert a **FAT32 USB flash drive** into the printer's USB port (`bambu_get_printer_state` reports live `sdcard_present: true/false`; FTPS `:990` writes exclusively to external USB storage, not internal eMMC; MicroSD card on X1/P1/A1).
      - To format a USB stick (< 2 TB) directly on the P2S/H2 touchscreen to Bambu's `FAT32` layout: **Settings → USB Storage → Format External Storage** (`Einstellungen → USB-Speicher → Externen Speicher formatieren`).

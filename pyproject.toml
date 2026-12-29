@@ -2,6 +2,7 @@
 name = "antigravity-bambu-lab-workspace"
 version = "1.0.0"
 description = "3D Print Studio for Bambu Lab — Native Antigravity Plugin connecting 3D CAD/Blender design, 10-point printability & 3MF forensic QA, headless slicing, zero-CDN 3D preview, and Bambu Lab printers."
+readme = "README.md"
 license = { text = "MIT" }
 authors = [
     { name = "Stefan Rohringer" },
@@ -25,6 +26,12 @@ dependencies = [
     "networkx>=3.0",
     "rtree>=1.2.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/StefanRohringer/antigravity-bambu-lab#readme"
+Repository = "https://github.com/StefanRohringer/antigravity-bambu-lab"
+Documentation = "https://github.com/StefanRohringer/antigravity-bambu-lab/blob/main/docs/USER_GUIDE.md"
+Changelog = "https://github.com/StefanRohringer/antigravity-bambu-lab/blob/main/CHANGELOG.md"
 
 [dependency-groups]
 dev = [

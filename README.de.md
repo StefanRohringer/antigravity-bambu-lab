@@ -15,8 +15,8 @@ Dieses Repository entwickelt, paketiert und testet **`bambu-lab`** (`v1.0.0`) �
 
 > [!CAUTION]
 > **Kein Druck und kein Aufheizen startet jemals ohne mehrstufige menschliche Freigabe:**
-> 1. **Freigabe 1 — Grafisches 3D-Design-Gate (VOR dem Slicen):** Nach dem Konstruieren per CAD oder Blender stoppt der Agent und zeigt dir den **interaktiven 3D-Viewer (`STUFE 1 · 3D-DESIGN-FREIGABE`, live umschaltbar `EN / DE`)** zum Drehen/Zoomen (inkl. `>45°`-Überhang-Anzeige & Stützen-Empfehlung) + 6-Ansichten-QA. Erst wenn du Form & Maße freigibst, wird geslict!
-> 2. **Freigabe 2 — Grafisches Slicer-, Stützen- & Safety-Cockpit (VOR dem Druck):** Nach dem Slicen stoppt der Agent erneut und zeigt sowohl den **3D-G-Code-Layer-Viewer (`STUFE 2 · GESLICTE PLATTE` in Bambu-Studio-Farben für Wände, grüne Stützen, türkisen Brim, Infill & `Schicht 1..N`-Regler)** als auch das **Safety-Cockpit (`STUFE 2 · SLICER- & SICHERHEITS-FREIGABE`, `EN / DE`)** mit **Stützen (`EIN/AUS`), Brim (`EIN/AUS`), Profil, Maßen, Filament/AMS-Slot, Temperaturen, Gewicht, Druckzeit, Platten-Thumbnail und Live-Kamerabild**.
+> 1. **Freigabe 1 — Grafisches 3D-Design-Gate (VOR dem Slicen):** Nach dem Konstruieren per CAD oder Blender stoppt der Agent und zeigt dir den **interaktiven 3D-Viewer (`STUFE 1 · 3D-DESIGN-FREIGABE`, live umschaltbar `EN / DE`)** zum Drehen/Zoomen (inkl. `>45°`-Überhang-Anzeige & Stützen-Empfehlung) + 6-Ansichten-QA. Erst wenn du Form & Maße freigibst, wird geslicet!
+> 2. **Freigabe 2 — Grafisches Slicer-, Stützen- & Safety-Cockpit (VOR dem Druck):** Nach dem Slicen stoppt der Agent erneut und zeigt sowohl den **3D-G-Code-Layer-Viewer (`STUFE 2 · GESLICETE PLATTE` in Bambu-Studio-Farben für Wände, grüne Stützen, türkisen Brim, Infill & `Schicht 1..N`-Regler)** als auch das **Safety-Cockpit (`STUFE 2 · SLICER- & SICHERHEITS-FREIGABE`, `EN / DE`)** mit **Stützen (`EIN/AUS`), Brim (`EIN/AUS`), Profil, Maßen, Filament/AMS-Slot, Temperaturen, Gewicht, Druckzeit, Platten-Thumbnail und Live-Kamerabild**.
 > 3. **Freigabe 3 — Unumgehbarer App-Dialog (`hooks.json` `PreToolUse` → `force_ask`):** [`pre_print_safety_hook.py`](plugins/bambu-lab/scripts/pre_print_safety_hook.py) prüft vor jedem `bambu_start_print` kryptografisch das `slice_sha256`-Zertifikat und die `.gcode.3mf` — manipuliert/ungeprüft wird hart blockiert (`deny`), gültig erzwingt selbst im Auto-/Turbo-Modus einen nicht cachebaren **Erlauben / Ablehnen**-Dialog in der Antigravity App (`force_ask`). Not-Stopp (`stop`, `pause`, `light_on`, `light_off`) läuft immer verzögerungsfrei (`allow`).
 
 ---
@@ -32,7 +32,7 @@ Dieses Repository entwickelt, paketiert und testet **`bambu-lab`** (`v1.0.0`) �
    - **Settings → General → Interface Layout → Software Engineering** → **Plugins → Installed → 3D Print Studio for Bambu Lab (`1.0.0`)**.
    - Für drahtlosen Direktdruck & Live-Kamera über dein Heim-WLAN am Drucker-Touchscreen aktivieren *(kein Netzwerkkabel nötig — läuft komplett über WLAN!)*:
      - **Bambu Lab P2S / H2 / X1:** **Zahnrad (`Einstellungen`) → `Nur LAN` (`LAN Only`) → `Nur-LAN-Modus`: EIN** (+ **`Live-Ansicht`: EIN**) → darunter **`Entwicklermodus`: EIN** + **FAT32-USB-Stick** im P2S/H2-USB-Port (in 5 Sek. direkt am Touchscreen formatieren unter **`Einstellungen → USB-Speicher → Externen Speicher formatieren`**; live geprüft via `sdcard_present: true`). *Ohne USB-Stick oder im Cloud-Modus einfach auf Deutsch im Chat schreiben: „Öffne mir die fertig geslicete Datei jetzt direkt in Bambu Studio!“ (kein Code nötig — der Agent setzt intern `open_in_bambu_studio=True` bzw. `bambu-connect://import-file`).*
-     - **A1 / A1 Mini:** **`Einstellungen` → Seite 3 → `Nur-LAN-Modus`: EIN → `Entwicklermodus`: EIN** · **P1S / P1P:** **`Einstellungen` → `WLAN` → `Nur LAN-Modus`: EIN → `Entwicklermodus`: EIN**.
+     - **A1 / A1 Mini:** **`Einstellungen` → Seite 3 → `Nur-LAN-Modus`: EIN → `Entwicklermodus`: EIN** · **P1S / P1P:** **`Einstellungen` → `WLAN` → `Nur-LAN-Modus`: EIN → `Entwicklermodus`: EIN**.
    - **Geschützter 8-stelliger Zugangscode OHNE App-Neustart & ohne Karten-Kollision:** `bambu_configure_printer(..., prompt_access_code_gui=True)` öffnet ein maskiertes System-Passwortfenster (`zenity` / `kdialog` / `osascript` / `tkinter` / `127.0.0.1`-Tresor) und verschlüsselt direkt nach `~/.gemini/antigravity/plugin_data/bambu-lab/secrets/` (`0600` Fernet) — **sofort im laufenden Chat aktiv, ohne Antigravity-Neustart und beliebig oft rotierbar** (Terminal-Alternative: `python3 -B ~/.gemini/config/plugins/bambu-lab/scripts/bambu_mcp_server.py --set-access-code`).
    - **Antigravity Mobile (Android & iOS) über Remote Control:** Kopple deine lokale Antigravity Desktop App oder `agy --hub` per **Remote Control**, um vom Smartphone aus Bauteile zu entwerfen, die interaktive 3D-G-Code-Schichtvorschau + 1080p-Live-Kamera zu prüfen und Stufe-3-Druckstarts (`force_ask`) bequem per Push-Benachrichtigung (*Needs you*) freizugeben.
 
@@ -54,32 +54,32 @@ Dieses Repository entwickelt, paketiert und testet **`bambu-lab`** (`v1.0.0`) �
 
 ```text
 .
-├── VERSION                             # Kanonische SemVer-Versionsnummer (1.0.0)
+├── VERSION                              # Kanonische SemVer-Versionsnummer (1.0.0)
 ├── docs/
-│   ├── USER_GUIDE.md                   # Komplett-Handbuch auf Englisch (12 Prompts)
-│   └── USER_GUIDE.de.md                # Komplett-Handbuch auf Deutsch (12 Prompts)
+│   ├── USER_GUIDE.md                    # Komplett-Handbuch auf Englisch (12 Prompts)
+│   └── USER_GUIDE.de.md                 # Komplett-Handbuch auf Deutsch (12 Prompts)
 ├── scripts/
-│   └── validate_plugin.py              # Strikter Offline-Plugin-Validator (Repo-Tool)
-├── CHANGELOG.md / CHANGELOG.de.md      # Release-Historie (English / Deutsch)
-├── CONTRIBUTING.md / CONTRIBUTING.de.md# Entwicklungs- & Release-Leitfaden (EN / DE)
-├── SECURITY.md / SECURITY.de.md        # Hardware- & Credential-Sicherheitsrichtlinie (EN / DE)
-├── PRIVACY.md / PRIVACY.de.md          # Local-First-Datenschutzerklärung ohne Telemetrie (EN / DE)
-├── LICENSE / THIRD_PARTY_NOTICES.md    # MIT-Lizenz (Stefan Rohringer) & SPDX-Hinweise
-├── .agents/plugins.json                # Workspace-Auto-Erkennung
+│   └── validate_plugin.py               # Strikter Offline-Plugin-Validator (Repo-Tool)
+├── CHANGELOG.md / CHANGELOG.de.md       # Release-Historie (English / Deutsch)
+├── CONTRIBUTING.md / CONTRIBUTING.de.md # Entwicklungs- & Release-Leitfaden (EN / DE)
+├── SECURITY.md / SECURITY.de.md         # Hardware- & Credential-Sicherheitsrichtlinie (EN / DE)
+├── PRIVACY.md / PRIVACY.de.md           # Local-First-Datenschutzerklärung ohne Telemetrie (EN / DE)
+├── LICENSE / THIRD_PARTY_NOTICES.md     # MIT-Lizenz (Stefan Rohringer) & SPDX-Hinweise
+├── .agents/plugins.json                 # Workspace-Auto-Erkennung
 ├── plugins/
-│   └── bambu-lab/                      # Schlankes Plugin-Paket (${PLUGIN_ROOT})
-│       ├── plugin.json                 # Striktes Antigravity-v1-Manifest (MIT, v1.0.0)
-│       ├── README.md                   # Kompakte App-Overview-Karte (~2,8 KB)
-│       ├── LICENSE                     # MIT-Lizenz (Stefan Rohringer)
-│       ├── mcp_config.json             # MCP stdio-Launcher (bambu-lab_bambu)
-│       ├── hooks.json                  # Relativer Root-PreToolUse-Hardware-Safety-Hook
-│       ├── assets/logo.svg             # 128x128 SVG-Icon (~10 % transparenter Rand)
+│   └── bambu-lab/                       # Schlankes Plugin-Paket (${PLUGIN_ROOT})
+│       ├── plugin.json                  # Striktes Antigravity-v1-Manifest (MIT, v1.0.0)
+│       ├── README.md                    # Kompakte App-Overview-Karte (~3,6 KB)
+│       ├── LICENSE                      # MIT-Lizenz (Stefan Rohringer)
+│       ├── mcp_config.json              # Zero-Bytecode MCP stdio-Launcher (bambu-lab_bambu)
+│       ├── hooks.json                   # Relativer Root-PreToolUse-Hardware-Safety-Hook
+│       ├── assets/logo.svg              # 128x128 SVG-Icon (~10 % transparenter Rand)
 │       ├── agents/bambu-print-engineer.md # Fokussierter 3D-CAD- & Bambu-Slicer-Agent
-│       ├── rules/AGENTS.md             # Schlanke (<2,5 KB) Sicherheits- & Credential-Regeln
-│       ├── scripts/                    # MCP-Server, Safety-Hook, Installer & bambu_runtime/
-│       └── skills/                     # 3 On-Demand-Skills (design-to-print, dfm-slicing, connect)
-├── pyproject.toml                      # Projekt-Metadaten (v1.0.0, MIT) & pytest-Konfiguration
-└── tests/                              # Unit-, Integrations- & 204-Tests-E2E-Suite
+│       ├── rules/AGENTS.md              # Schlanke (~2,7 KB) Sicherheits- & Credential-Regeln
+│       ├── scripts/                     # MCP-Server, Safety-Hook, Installer & bambu_runtime/
+│       └── skills/                      # 3 On-Demand-Skills (design-to-print, dfm-slicing, connect)
+├── pyproject.toml                       # Projekt-Metadaten (v1.0.0, MIT) & pytest-Konfiguration
+└── tests/                               # Unit-, Integrations- & 204-Tests-E2E-Suite
 ```
 
 ---
@@ -107,4 +107,4 @@ PYTHONDONTWRITEBYTECODE=1 python3 -B tests/e2e/run_e2e.py
 - **Lizenz:** Open Source unter der **[MIT License](LICENSE)** — **Copyright (c) 2026 Stefan Rohringer** (siehe auch [`plugins/bambu-lab/LICENSE`](plugins/bambu-lab/LICENSE)).
 - **Drittanbieter- & Bambu-Studio-Lizenzabgrenzung (`AGPL-3.0`-Prozessgrenze):** [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 - **Hardware-Sicherheit & Zero-Telemetry-Datenschutz (EN / DE):** [`SECURITY.de.md`](SECURITY.de.md) · [`PRIVACY.de.md`](PRIVACY.de.md).
-- **Markenhinweis (§ 23 MarkenG):** *Bambu Lab*, *Bambu Studio*, *Bambu Handy*, *AMS* sowie die Druckermodellbezeichnungen (*P2S*, *X1C*, *P1S*, *A1*, *H2D* usw.) sind Marken der **Shenzhen Tuozhu Technology Co., Ltd. (Bambu Lab)**. *3D Print Studio for Bambu Lab* ist ein unabhängiges Open-Source-Projekt und steht in keiner geschäftlichen Verbindung zu Bambu Lab.
+- **Markenhinweis (§ 23 MarkenG):** *Bambu Lab*, *Bambu Studio*, *Bambu Handy*, *Bambu Connect*, *AMS* sowie die Druckermodellbezeichnungen (*P2S*, *X1C*, *P1S*, *A1*, *H2D* usw.) sind Marken der **Shenzhen Tuozhu Technology Co., Ltd. (Bambu Lab)**. *3D Print Studio for Bambu Lab* ist ein unabhängiges Open-Source-Projekt und steht in keiner geschäftlichen Verbindung zu Bambu Lab.

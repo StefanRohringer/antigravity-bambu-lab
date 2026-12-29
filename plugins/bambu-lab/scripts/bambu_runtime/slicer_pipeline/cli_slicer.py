@@ -32,7 +32,10 @@ _CA_BUNDLE_CANDIDATES: tuple[str, ...] = (
 )
 
 _MAX_LAYER_Z_EXPR_RE = re.compile(r"\{[^}]*max_layer_z[^}]*\}")
-_GCODE_EXTRUDE_E_RE = re.compile(r"^\s*G1\b[^;\n]*?\bE([+-]?(?:\d+(?:\.\d*)?|\.\d+))", re.IGNORECASE)
+_GCODE_EXTRUDE_E_RE = re.compile(
+    r"^\s*G0?[123]\b[^;\n]*?(?<![A-Za-z0-9_.])E\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))",
+    re.IGNORECASE,
+)
 
 
 def _resolve_ssl_cert_file(candidates: tuple[str, ...] | None = None) -> str | None:

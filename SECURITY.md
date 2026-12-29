@@ -20,9 +20,9 @@ Because 3D printers operate high-temperature heaters (up to `320 °C` nozzle / `
 
 ## 2. Credential Protection & Anytime Access-Code Rotation
 
-- **Zero Plaintext in Chat or Config**: 8-character LAN Access Codes (`BAMBU_LAN_ACCESS_CODE`), Local Bridge tokens (`BAMBU_BRIDGE_TOKEN`), and full serial numbers are entered via masked `<credential-card kind="raw_secret">` inputs and never written in plaintext to `printers.json`, logs, receipts, or HTML previews (`[REDACTED]`, `22E***321`).
+- **Zero Plaintext in Chat or Config**: 8-character LAN Access Codes (`BAMBU_LAN_ACCESS_CODE`), Local Bridge tokens (`BAMBU_BRIDGE_TOKEN`), and full serial numbers are entered via masked native OS password dialogs (`bambu_configure_printer(..., prompt_access_code_gui=True)` / `--set-access-code` on local desktop, or `<credential-card kind="raw_secret">` in remote/headless sandboxes) and never written in plaintext to `printers.json`, logs, receipts, or HTML previews (`[REDACTED]`, `01P***456`).
 - **Encrypted Local Vault (`0600` Fernet)**: Secrets are stored exclusively under `${PLUGIN_DATA}/secrets/` (`0700` directory, `0600` AES-128-CBC + HMAC-SHA256 Fernet ciphertexts) outside `${PLUGIN_ROOT}` and outside Git.
-- **Anytime Touchscreen Code Rotation**: Regenerating the 8-character LAN Access Code on the Bambu printer touchscreen immediately invalidates old sessions; `bambu_configure_printer(rotate_access_code=True)` and automatic LAN hot-rotation atomically purge and re-encrypt the new code without losing printer settings.
+- **Anytime Touchscreen Code Rotation**: Regenerating the 8-character LAN Access Code on the Bambu printer touchscreen immediately invalidates old sessions; `bambu_configure_printer(rotate_access_code=True, prompt_access_code_gui=True)` and automatic LAN hot-rotation atomically purge and re-encrypt the new code without losing printer settings or restarting Antigravity.
 
 ## 3. Reporting a Vulnerability
 

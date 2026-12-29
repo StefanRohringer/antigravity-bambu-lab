@@ -44,7 +44,7 @@ def test_c01_f01_f02_f16_mcp_config_command_bootstraps_isolated_data_dir_over_st
     cfg = json.loads(MCP_CONFIG_PATH.read_text(encoding="utf-8"))
     srv = next(iter(cfg["mcpServers"].values()))
     iso_data = tmp_path / "mcp_cfg_data"
-    script_arg = srv["args"][0].replace("${PLUGIN_ROOT}", str(PLUGIN_ROOT))
+    script_arg = next(a for a in srv["args"] if "${PLUGIN_ROOT}" in a).replace("${PLUGIN_ROOT}", str(PLUGIN_ROOT))
 
     with McpStdioClient(data_dir=iso_data, script_path=Path(script_arg), env_overrides=srv.get("env", {})) as client:
         res = client.call_tool("bambu_setup_environment", {"install_missing_python_deps": False})
