@@ -21,22 +21,19 @@ Use this skill whenever the user describes an object, bracket, enclosure, replac
    - **Built-In Sculptural / Organic Parts (`blender -b`)**:
      - Call `bambu_blender_headless_build(part_name=..., target_mm_extents=[...], python_code=...)`.
 
-3. **Mandatory 10-Point Printability & 6-Panel Visual QA**:
+3. **Stage 1 — Mandatory 10-Point Printability, Graphical 3D Viewer & Human Design Approval Gate (BEFORE Slicing)**:
    - Call `bambu_ingest_and_verify_model(input_path=..., printer_model=..., quantity=..., auto_orient=True, auto_repair=True)`.
-   - **MANDATORY VISUAL CHECK**: Inspect the returned `contact_sheet_png_path` (`1600 × 1066` 6-panel orthographic + isometric + bottom footprint + `>45°` overhang heatmap) using `view_file`!
-   - If `printability.passed` is `false` or visual inspection reveals floating geometry, collapsed holes, wafer-thin walls (`< 0.8 mm`), or poor bed contact, **fix the CAD/Blender script and re-verify before slicing** (up to 3 self-healing iterations).
+   - **MANDATORY VISUAL CHECK**: Inspect `contact_sheet_png_path` (`1600 × 1066` 6-panel orthographic + isometric + bottom footprint + `>45°` overhang heatmap) using `view_file`. Fix CAD/Blender scripts (up to 3 self-healing iterations) if `printability.passed` is `false` or defects appear.
+   - Render the interactive 3D Build-Plate Viewer via `bambu_render_ui_preview(mode="plate_viewer_3d", model_artifact_json=artifact)` and embed it graphically in chat (`<agent-embed>` / artifact HTML + 6-panel PNG), highlighting `Supports: Recommended / Not Needed` and `Brim: Recommended / Optional`.
+   - **MANDATORY HUMAN STOP #1 (Design Gate)**: Present the graphical 3D model, exact dimensions (`X × Y × Z mm`), and recommended print settings (filament, `part_intent`, supports ON/OFF, brim ON/OFF). **Stop and wait for the human to approve the 3D design** (or request geometry tweaks / slicer preferences) before calling `bambu_auto_slice_and_audit`!
 
-4. **Automatic Slicing & 10-Point `.gcode.3mf` Forensic Audit** (see [`bambu-dfm-and-slicing`](../bambu-dfm-and-slicing/SKILL.md)):
-   - Select the best `part_intent` (`"draft"`, `"standard"`, `"structural"`, `"fine_detail"`, `"flexible_tpu"`, `"high_temp_engineering"`, `"watertight_container"`, or `"multi_color_batch"`).
-   - Call `bambu_auto_slice_and_audit(model_path=artifact["canonical_stl_path"], printer_model=..., part_intent=..., quantity=..., nozzle_diameter_mm=...)`.
-   - Confirm `checks_passed == true` and retain the cryptographic `slice_sha256` receipt.
+4. **Stage 2 — Automatic Slicing, 10-Point `.gcode.3mf` Audit & Graphical Slicer/Supports Cockpit** (see [`bambu-dfm-and-slicing`](../bambu-dfm-and-slicing/SKILL.md)):
+   - Once the user approves Stage 1, select the confirmed `part_intent` (`"draft"`, `"standard"`, `"structural"`, `"fine_detail"`, `"flexible_tpu"`, `"high_temp_engineering"`, `"watertight_container"`, or `"multi_color_batch"`) and any user `overrides` (e.g. `enable_support`, `support_type`, `brim_type`, `sparse_infill_density`).
+   - Call `bambu_auto_slice_and_audit(model_path=artifact["canonical_stl_path"], printer_model=..., part_intent=..., quantity=..., overrides=..., nozzle_diameter_mm=...)` and retain the cryptographic `slice_sha256` receipt.
+   - Render the graphical **Stage 2 Slicer & Safety Cockpit** (`bambu_render_ui_preview(mode="safety_approval_card", slice_sha256=slice_sha256, printer_id="default")`) and sliced 3D plate (`bambu_render_ui_preview(mode="plate_viewer_3d", slice_sha256=slice_sha256)`), plus a fresh live bed check (`bambu_capture_camera_snapshot(printer_id="default")`) when online.
+   - **MANDATORY HUMAN STOP #2 (Slicer & Supports Gate)**: Embed the graphical Slicer & Safety Cockpit in chat so the user visually confirms **Supports (`ON/OFF`), Brim (`ON/OFF`), Profile (`part_intent`), Filament/AMS slot, Nozzle/Bed temperatures, Weight (`g`), Duration, Sliced Thumbnail, and Clear Build Plate**. If the user wants adjustments (e.g. tree supports on/off, thicker infill), re-slice and show the updated graphical card. **Wait for explicit Stage 2 human confirmation before printing!**
 
-5. **Interactive 3D Preview & Pre-Flight Safety Approval Card**:
-   - Render `bambu_render_ui_preview(mode="plate_viewer_3d", model_artifact_json=artifact)` and `bambu_render_ui_preview(mode="safety_approval_card", slice_sha256=slice_sha256, printer_id="default")`.
-   - If the printer is online in `lan_direct` or `local_bridge` mode, capture a live bed check via `bambu_capture_camera_snapshot(printer_id="default")` and inspect it with `view_file` to confirm the build plate is clear.
-   - Present weight (`g`), duration, filament slot/color, temperatures, and build-plate clearance checklist to the user and **wait for explicit user confirmation**.
-
-6. **Gated Print Dispatch or Air-Gap `.gcode.3mf` Export**:
-   - **Live LAN / Local Bridge**: After explicit user confirmation, call `bambu_start_print(slice_sha256=slice_sha256, printer_id="default", use_ams=..., ams_slot_mapping=..., human_confirmed=True)`.
+5. **Stage 3 — Gated Print Dispatch (`PreToolUse` `force_ask`) or Air-Gap `.gcode.3mf` Export**:
+   - **Live LAN / Local Bridge**: Only after explicit Stage 2 user confirmation, call `bambu_start_print(slice_sha256=slice_sha256, printer_id="default", use_ams=..., ams_slot_mapping=..., human_confirmed=True)` (which also triggers the uncacheable native Antigravity App `force_ask` confirmation dialog).
    - **Air-Gap / `firma.py` Handoff (`offline_3mf`)**: Call `bambu_export_offline_3mf(slice_sha256=slice_sha256, part_id="P001", version=1)` to write `<ID>_v<n>.gcode.3mf` + `<ID>_v<n>.stl` into `druckdateien/`.
    - **Post-Print Empirical Feedback (`gedruckt`)**: When the user reports real print weight/time or fit feedback (e.g. `gedruckt P007 ok 41g 1h50` or `fehl`), call `bambu_record_print_outcome(...)` to calibrate future estimates and generate targeted v2 CAD/slicer fixes.

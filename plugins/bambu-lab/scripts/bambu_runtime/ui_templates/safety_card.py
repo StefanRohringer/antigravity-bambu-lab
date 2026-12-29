@@ -66,6 +66,10 @@ def render_safety_approval_card_html(
         duration_txt = format_duration_s(receipt.estimated_time_s)
         part_intent = receipt.part_intent
         sha_short = receipt.slice_sha256[:12]
+        support_used = bool(receipt.support_used)
+        brim_used = bool(receipt.brim_used)
+        slicer_used = receipt.slicer_backend_used
+        dims_txt = f"{receipt.bbox_mm[0]:.1f}×{receipt.bbox_mm[1]:.1f}×{receipt.bbox_mm[2]:.1f} mm"
         if receipt.filaments:
             f0 = receipt.filaments[0]
             filament_txt = f"Slot #{f0.project_slot_1based}: {f0.filament_type} ({f0.color_hex})"
@@ -82,6 +86,10 @@ def render_safety_approval_card_html(
         duration_txt = "48m 00s"
         part_intent = "standard"
         sha_short = "demo_receipt"
+        support_used = False
+        brim_used = False
+        slicer_used = "bambu_studio_cli"
+        dims_txt = "28.0×20.0×14.0 mm"
         filament_txt = "Slot #1: PLA (#00AE42)"
         temp_txt = "Nozzle 220°C · Bed 55°C"
     else:
@@ -115,6 +123,9 @@ def render_safety_approval_card_html(
     def _esc(val: Any) -> str:
         return sanitize_display_text(val, data_dir=data_dir)
 
+    supports_txt = "ON (Auto/Tree)" if support_used else "OFF (Self-Supporting)"
+    brim_txt = "ON" if brim_used else "OFF"
+
     card_state = redact_secrets(
         {
             "printerModel": printer_model,
@@ -123,6 +134,11 @@ def render_safety_approval_card_html(
             "duration": duration_txt,
             "filament": ams_summary_txt,
             "temperatures": temp_txt,
+            "supports": supports_txt,
+            "brim": brim_txt,
+            "partIntent": part_intent,
+            "dimensionsMm": dims_txt,
+            "slicer": slicer_used,
             "shaShort": sha_short,
         },
         data_dir=data_dir,
@@ -133,7 +149,7 @@ def render_safety_approval_card_html(
     if cam_data_uri:
         cam_thumb_html = (
             f'<img src="{cam_data_uri}" alt="Live Chamber Bed Snapshot" '
-            'class="w-24 h-20 object-cover rounded border border-[var(--card-border)]" />'
+            'class="w-20 h-20 object-cover rounded border border-[var(--card-border)]" />'
         )
 
     html_doc = f"""<!DOCTYPE html>
@@ -144,18 +160,26 @@ def render_safety_approval_card_html(
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
 </head>
 <body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0">
-  <div class="py-1.5 space-y-2.5 min-w-0" style="max-height: 416px; overflow: hidden;">
-    <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[var(--card-border)] text-xs">
+  <div class="py-1.5 space-y-2 min-w-0" style="max-height: 416px; overflow: hidden;">
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-[var(--card-border)] text-xs">
       <div class="flex items-center gap-2 min-w-0">
-        <span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--card-border)] text-[var(--warning)] font-semibold">PRE-FLIGHT SAFETY GATE</span>
+        <span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--card-border)] text-[var(--warning)] font-semibold">STAGE 2 · SLICER &amp; SAFETY GATE</span>
         <span class="font-semibold truncate">{_esc(printer_model)} · {_esc(nozzle_mm)}mm</span>
       </div>
       <span class="font-mono text-[var(--muted-foreground)]" id="status-pill">{_esc(printer_status_txt)}</span>
     </div>
 
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-center">
+    <div class="flex flex-wrap items-center gap-1.5 text-xs">
+      <span class="px-1.5 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] font-mono">Supports: <strong>{_esc(supports_txt)}</strong></span>
+      <span class="px-1.5 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] font-mono">Brim: <strong>{_esc(brim_txt)}</strong></span>
+      <span class="px-1.5 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] font-mono">Profile: <strong>{_esc(part_intent)}</strong></span>
+      <span class="px-1.5 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] font-mono tabular-nums">{_esc(dims_txt)}</span>
+      <span class="px-1.5 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] font-mono text-[var(--muted-foreground)]">{_esc(slicer_used)}</span>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
       <div class="flex items-center gap-2">
-        <img src="data:image/png;base64,{png_b64}" alt="Sliced Plate Preview" class="w-24 h-24 object-contain rounded border border-[var(--card-border)] bg-[var(--card)]" />
+        <img src="data:image/png;base64,{png_b64}" alt="Sliced Plate Preview" class="w-20 h-20 object-contain rounded border border-[var(--card-border)] bg-[var(--card)]" />
         {cam_thumb_html}
       </div>
 
@@ -179,15 +203,15 @@ def render_safety_approval_card_html(
       </div>
     </div>
 
-    <div class="pt-1.5 border-t border-[var(--card-border)] space-y-1 text-xs">
-      <div class="font-semibold text-[var(--foreground)]">Mandatory Build-Plate Clearance Checklist:</div>
+    <div class="pt-1 border-t border-[var(--card-border)] space-y-1 text-xs">
+      <div class="font-semibold text-[var(--foreground)]">Mandatory Human Slicer &amp; Build-Plate Approval Checklist:</div>
       <label class="flex items-center gap-2 cursor-pointer">
         <input type="checkbox" class="safety-chk accent-[var(--primary)]" checked />
-        <span>Build plate ({_esc(bed_type)}) is completely CLEAR of previous prints &amp; tools</span>
+        <span>Slicer settings confirmed: Supports ({_esc(supports_txt)}), Brim ({_esc(brim_txt)}), Profile ({_esc(part_intent)}), Filament ({_esc(filament_txt)}) &amp; Temps ({_esc(temp_txt)})</span>
       </label>
       <label class="flex items-center gap-2 cursor-pointer">
         <input type="checkbox" class="safety-chk accent-[var(--primary)]" checked />
-        <span>Filament ({_esc(filament_txt)}) &amp; thermal targets ({_esc(temp_txt)}) verified for {_esc(part_intent)}</span>
+        <span>Build plate ({_esc(bed_type)}) is completely CLEAR of previous prints &amp; tools</span>
       </label>
     </div>
   </div>

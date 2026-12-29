@@ -123,6 +123,9 @@ def render_plate_viewer_3d_html(
     bbox_mm = [28.0, 20.0, 14.0]
     overhang_ratio = 0.0
     viewer_b64 = ""
+    stage_badge = "STAGE 1 · 3D DESIGN GATE"
+    supports_badge = "Supports: Auto"
+    brim_badge = "Brim: Auto"
 
     if model_artifact_json is not None:
         if not isinstance(model_artifact_json, dict):
@@ -137,6 +140,8 @@ def render_plate_viewer_3d_html(
             passed_qa = bool(art.printability.passed)
             bbox_mm = [round(float(x), 2) for x in art.printability.bbox_mm]
             overhang_ratio = round(float(art.printability.overhang_area_ratio), 3)
+            supports_badge = "Supports: Recommended" if art.printability.recommended_supports else "Supports: Not Needed"
+            brim_badge = "Brim: Recommended" if art.printability.recommended_brim else "Brim: Optional"
             viewer_b64 = art.viewer_mesh_b64
             if not viewer_b64 and art.canonical_stl_path and Path(art.canonical_stl_path).is_file():
                 m = _load_stl_trimesh(Path(art.canonical_stl_path))
@@ -149,6 +154,8 @@ def render_plate_viewer_3d_html(
             pr = clean_art.get("printability") if isinstance(clean_art.get("printability"), dict) else {}
             watertight = bool(pr.get("watertight", True))
             passed_qa = bool(pr.get("passed", True))
+            supports_badge = "Supports: Recommended" if pr.get("recommended_supports") else "Supports: Not Needed"
+            brim_badge = "Brim: Recommended" if pr.get("recommended_brim") else "Brim: Optional"
             if isinstance(pr.get("bbox_mm"), (list, tuple)) and len(pr["bbox_mm"]) == 3:
                 bbox_mm = [round(float(x), 2) for x in pr["bbox_mm"]]
             if not viewer_b64:
@@ -158,9 +165,12 @@ def render_plate_viewer_3d_html(
 
     elif slice_sha256 is not None and str(slice_sha256).strip():
         receipt = load_verified_receipt(slice_sha256, data_dir=data_dir)
+        stage_badge = "STAGE 2 · SLICED PLATE"
         part_name = Path(receipt.gcode_3mf_path).name
         printer_model = receipt.printer_model
         bbox_mm = [round(float(x), 2) for x in receipt.bbox_mm]
+        supports_badge = "Supports: ON" if receipt.support_used else "Supports: OFF"
+        brim_badge = "Brim: ON" if receipt.brim_used else "Brim: OFF"
         parts_3mf, _ = read_3mf_parts(Path(receipt.gcode_3mf_path))
         comb = trimesh.util.concatenate([p.mesh for p in parts_3mf])
         quantity = len(parts_3mf)
@@ -217,7 +227,8 @@ def render_plate_viewer_3d_html(
 <body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0">
   <div class="py-1.5 space-y-2 min-w-0" style="max-height: 416px; overflow: hidden;">
     <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[var(--card-border)] text-xs">
-      <div class="flex items-center gap-2 min-w-0 truncate">
+      <div class="flex items-center gap-1.5 min-w-0 truncate">
+        <span class="px-1.5 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] font-semibold">{html.escape(stage_badge)}</span>
         <span class="font-semibold truncate" id="part-title">{safe_part}</span>
         <span class="text-[var(--muted-foreground)] font-mono">×{quantity}</span>
         <span class="px-1.5 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] text-[var(--success)] font-mono">{html.escape(badge_txt)}</span>
@@ -231,8 +242,12 @@ def render_plate_viewer_3d_html(
       </div>
     </div>
 
-    <div class="relative w-full rounded border border-[var(--card-border)] bg-[var(--card)] overflow-hidden" style="height: 288px;">
-      <canvas id="plate-canvas" width="720" height="288" class="w-full block cursor-grab" style="height: 288px;"></canvas>
+    <div class="relative w-full rounded border border-[var(--card-border)] bg-[var(--card)] overflow-hidden" style="height: 280px;">
+      <canvas id="plate-canvas" width="720" height="280" class="w-full block cursor-grab" style="height: 280px;"></canvas>
+      <div class="absolute top-1.5 left-2 right-2 flex flex-wrap items-center gap-1.5 pointer-events-none text-xs">
+        <span class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] font-mono">{html.escape(supports_badge)}</span>
+        <span class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] font-mono">{html.escape(brim_badge)}</span>
+      </div>
       <div class="absolute bottom-1.5 left-2 right-2 flex flex-wrap items-center justify-between gap-2 pointer-events-none text-xs">
         <span class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] font-mono tabular-nums" id="bed-badge">{safe_printer} ({html.escape(bed_label)})</span>
         <span class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] font-mono tabular-nums" id="dims-badge">{html.escape(dims_label)}</span>

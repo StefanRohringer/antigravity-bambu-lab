@@ -6,14 +6,13 @@ Das vollständige Benutzerhandbuch mit **allen 12 kopierfertigen Beispiel-Prompt
 
 ---
 
-## Zwingende Menschliche Freigabe in der Antigravity App
+## Zwingende Menschliche Freigabe (Grafischer 3-Stufen-Workflow in der Antigravity App)
 
 > [!CAUTION]
-> **Kein Druck und kein Aufheizen startet jemals ohne aktive menschliche Freigabe:**
-> 1. **Plugin- & Secret-Hoheit:** Du aktivierst das Plugin selbst unter **Settings → Plugins** und gibst den 8-stelligen LAN Access Code ausschließlich über Antigravitys `<credential-card kind="raw_secret">` ein (`0600` Fernet-verschlüsselt in `${PLUGIN_DATA}/secrets/`, niemals Klartext im Chat).
-> 2. **Pflicht-Stopp im Chat nach dem Slicen:** Der Agent zeigt zuerst **3D Build-Plate Viewer**, **Pre-Flight Safety Approval Card** (Maße, Stützen, Filament/AMS-Slot, Gewicht, Druckzeit, Temperaturen) und optional ein **Live-WLAN-Kamerabild** und wartet auf deine ausdrückliche Zustimmung im Chat.
-> 3. **Unumgehbarer App-Dialog (`hooks.json` `PreToolUse` → `force_ask`):** [`pre_print_safety_hook.py`](plugins/bambu-lab/scripts/pre_print_safety_hook.py) prüft vor jedem `bambu_start_print` kryptografisch das `slice_sha256`-Zertifikat und die `.gcode.3mf` — manipuliert/ungeprüft wird hart blockiert (`deny`), gültig erzwingt selbst im Auto-/Turbo-Modus einen nicht cachebaren **Erlauben/Ablehnen**-Dialog in der Antigravity App (`force_ask`).
-> 4. **Sofortiger Not-Stopp:** `stop`, `pause`, `light_on` und `light_off` laufen verzögerungsfrei (`allow`).
+> **Kein Druck und kein Aufheizen startet jemals ohne mehrstufige menschliche Freigabe:**
+> 1. **Freigabe 1 — Grafisches 3D-Design-Gate (VOR dem Slicen):** Nach dem Konstruieren per CAD oder Blender stoppt der Agent und zeigt dir den **interaktiven 3D-Viewer (`STAGE 1 · 3D DESIGN GATE`)** zum Drehen/Zoomen (inkl. `>45°`-Überhang-Anzeige & Stützen-Empfehlung) + 6-Ansichten-QA. Erst wenn du Form & Maße freigibst, wird geslict!
+> 2. **Freigabe 2 — Grafisches Slicer-, Stützen- & Safety-Cockpit (VOR dem Druck):** Nach dem Slicen stoppt der Agent erneut und zeigt das **grafische Slicer-Cockpit (`STAGE 2 · SLICER & SAFETY GATE`)** mit **Stützen (`ON/OFF`), Brim (`ON/OFF`), Profil, Maßen, Filament/AMS-Slot, Temperaturen, Gewicht, Druckzeit, Platten-Thumbnail und Live-Kamerabild**. Du kannst jederzeit Änderungen an Stützen/Infill verlangen — erst nach deiner Freigabe geht es zum Druckstart.
+> 3. **Freigabe 3 — Unumgehbarer App-Dialog (`hooks.json` `PreToolUse` → `force_ask`):** [`pre_print_safety_hook.py`](plugins/bambu-lab/scripts/pre_print_safety_hook.py) prüft vor jedem `bambu_start_print` kryptografisch das `slice_sha256`-Zertifikat und die `.gcode.3mf` — manipuliert/ungeprüft wird hart blockiert (`deny`), gültig erzwingt selbst im Auto-/Turbo-Modus einen nicht cachebaren **Erlauben/Ablehnen**-Dialog in der Antigravity App (`force_ask`). Not-Stopp (`stop`, `pause`, `light_on`, `light_off`) läuft immer verzögerungsfrei (`allow`).
 
 ---
 
@@ -29,7 +28,9 @@ Das vollständige Benutzerhandbuch mit **allen 12 kopierfertigen Beispiel-Prompt
    ```
 2. **Plugin in der Antigravity App freigeben & Drucker per WLAN koppeln**:
    - **Settings → General → Interface Layout → Software Engineering** → unter **Plugins → Installed** das Plugin **`bambu-lab`** prüfen/aktivieren.
-   - Für drahtlosen Direktdruck & Live-Kamera über dein Heim-WLAN am Drucker-Touchscreen aktivieren: **Settings → WLAN → LAN Only Mode: ON**, **Developer Mode: ON** und **Settings → General → LAN Mode Liveview: ON** *(kein Netzwerkkabel nötig)*.
+   - Für drahtlosen Direktdruck & Live-Kamera über dein Heim-WLAN am Drucker-Touchscreen aktivieren *(kein Netzwerkkabel nötig — läuft komplett über WLAN!)*:
+     - **Bambu Lab P2S / H2 / X1:** **Zahnrad (`Einstellungen`) → `Nur LAN` (`LAN Only`) → `Nur-LAN-Modus`: EIN** (+ **`Live-Ansicht`: EIN**) → darunter **`Entwicklermodus`: EIN**.
+     - **A1 / A1 Mini:** **`Einstellungen` → Seite 3 → `Nur-LAN-Modus`: EIN → `Entwicklermodus`: EIN** · **P1S / P1P:** **`Einstellungen` → `WLAN` → `Nur LAN-Modus`: EIN → `Entwicklermodus`: EIN**.
    - Oder ohne Touchscreen-Umstellung im `offline_3mf`-Modus `.gcode.3mf` nach `druckdateien/` exportieren und lokal in **Bambu Studio** öffnen.
 
 ---

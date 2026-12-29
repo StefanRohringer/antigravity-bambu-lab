@@ -20,27 +20,28 @@
 
 ---
 
-## 1. Zwingende Menschliche Freigabe (4-Stufen-Sicherheitsarchitektur)
+## 1. Zwingende Menschliche Freigabe (Grafischer 3-Gate-Workflow + Hardware-Hook)
 
-Selbst wenn du in deinem ersten Prompt schreibst *„Konstruiere X, slice es und drucke es direkt!“*, erzwingt `bambu-lab` auf Regel- und Plattform-Ebene eine **vollständige menschliche Freigabe** in der Antigravity App:
+Selbst wenn du in deinem ersten Prompt schreibst *„Konstruiere X, slice es und drucke es direkt!“*, erzwingt `bambu-lab` eine **mehrstufige grafische Freigabe durch den Menschen** in der Antigravity App:
 
 ```mermaid
 flowchart LR
-    A["1. Menschliche Plugin- & Secret-Freigabe\n(Settings → Plugins + credential-card)"] --> B["2. KI konstruiert, prüft & slicet\n(CAD + 10-Pkt-QA + .gcode.3mf + slice_sha256)"]
-    B --> C["3. Pflicht-Stopp im Chat\n(3D-Viewer + Live-Kamera + Safety Card)"]
-    C -->|"Mensch prüft & bestätigt im Chat"| D["4. Antigravity App Systemdialog\n(PreToolUse Hook: force_ask)"]
-    D -->|"Klick auf Erlauben"| E["WLAN-Druckstart\n(FTPS :990 + MQTT :8883)"]
+    A["1. CAD / Blender Modell\n+ Grafischer 3D-Viewer\n(STAGE 1 · 3D DESIGN GATE)"] -->|"1. Freigabe Mensch\n(Form & Maße OK)"| B["2. Automatisches Slicen\n(Bambu Studio / Planar\n+ 10-Pkt .gcode.3mf Audit)"]
+    B --> C["3. Grafisches Slicer-Cockpit\n(STAGE 2: Stützen, Brim, Temps,\nZeit, Vorschau & Live-Cam)"]
+    C -->|"2. Freigabe Mensch\n(Stützen & Settings OK)"| D["4. Antigravity Systemdialog\n(PreToolUse Hook: force_ask)"]
+    D -->|"3. Klick auf Erlauben"| E["WLAN-Druckstart\n(FTPS :990 + MQTT :8883)"]
 ```
 
-| Schutzstufe | Was in der Antigravity App passiert | Durchgesetzt durch |
+| Schutz- & Freigabestufe | Was du grafisch in der Antigravity App siehst & bestätigst | Durchgesetzt durch |
 | :--- | :--- | :--- |
-| **Stufe 1: Plugin- & Zugangsdaten-Hoheit** | **Du** aktivierst das Plugin in der Antigravity App (*Settings → Plugins*) und gibst den 8-stelligen **LAN Access Code** ausschließlich selbst in einer sicheren `<credential-card kind="raw_secret">` ein. Zugangsdaten landen niemals im Klartext im Chat, in `mcp_config.json` oder in `printers.json`, sondern `0600` Fernet-verschlüsselt in `${PLUGIN_DATA}/secrets/`. | [`plugin.json`](./plugin.json), [`rules/AGENTS.md`](./rules/AGENTS.md), [`secret_store.py`](./scripts/bambu_runtime/secret_store.py) |
-| **Stufe 2: Pflicht-Stopp im Chat nach dem Slicen** | Der Agent darf `bambu_start_print(..., human_confirmed=True)` **niemals im selben Zug** aufrufen, in dem er das Teil erstellt oder geslict hat. Er stoppt zuerst, zeigt **3D Build-Plate Viewer**, **Pre-Flight Safety Approval Card** (Maße, Stützen, Filament/AMS-Slot, Gewicht, Druckzeit, Temperaturen) und bei aktiver Verbindung ein **Live-Kamera-Foto des Druckbetts** — und fragt dich aktiv um Freigabe. | [`rules/AGENTS.md`](./rules/AGENTS.md) §5, `bambu_render_ui_preview` |
-| **Stufe 3: Unumgehbarer App-Dialog (`force_ask`)** | Erst nach deiner Antwort im Chat darf der Agent `bambu_start_print` anstoßen. Davor prüft der Root-`PreToolUse`-Hook kryptografisch `${PLUGIN_DATA}/receipts/<slice_sha256>.json` und die echte `.gcode.3mf` auf der Festplatte: **manipuliert / ungeprüft / fehlend → `deny` (harter Block)**; **gültig → `force_ask` (nicht cachebarer nativer Erlauben/Ablehnen-Dialog in der Antigravity App — selbst im Auto- oder Turbo-Modus!)**. Dasselbe `force_ask` gilt für `resume`, `set_speed` und `skip_objects`. Rohe G-Code-Befehle (`bambu_send_raw_command`) sind immer hart gesperrt (`deny`). | [`hooks.json`](./hooks.json), [`pre_print_safety_hook.py`](./scripts/pre_print_safety_hook.py) |
-| **Stufe 4: Sofortiger Not-Stopp (`allow`)** | Sicherheits- und Lichtbefehle ohne Heiz-/Bewegungsrisiko (`stop`, `pause`, `light_on`, `light_off`) werden sofort ohne Rückfrage-Verzögerung ausgeführt. | [`pre_print_safety_hook.py`](./scripts/pre_print_safety_hook.py) |
+| **Vorbereitung: Plugin- & Secret-Hoheit** | **Du** aktivierst das Plugin in der Antigravity App (*Settings → Plugins*) und trägst deinen 8-stelligen **LAN Access Code** einmalig in der sicheren `<credential-card kind="raw_secret">` ein (`0600` Fernet-verschlüsselt in `${PLUGIN_DATA}/secrets/`, niemals im Klartext). | [`plugin.json`](./plugin.json), [`rules/AGENTS.md`](./rules/AGENTS.md), [`secret_store.py`](./scripts/bambu_runtime/secret_store.py) |
+| **Freigabe 1: Grafisches 3D-Design-Gate (VOR dem Slicen)** | Nach dem Konstruieren in CAD (`build123d` / `OpenSCAD` / `FreeCAD`) oder `Blender` stoppt der Agent und zeigt dir den **interaktiven 3D-Viewer (`STAGE 1 · 3D DESIGN GATE`)** zum Drehen/Zoomen (inkl. roter `>45°`-Überhang-Anzeige und `Supports / Brim`-Empfehlung) sowie das 6-Ansichten-QA-Blatt. Du kannst Maße/Form beliebig anpassen lassen — erst nach deiner Design-Freigabe wird geslict! | [`rules/AGENTS.md`](./rules/AGENTS.md) §3, [`plate_viewer.py`](./scripts/bambu_runtime/ui_templates/plate_viewer.py) |
+| **Freigabe 2: Grafisches Slicer-, Stützen- & Safety-Gate (VOR dem Druck)** | Nach dem Slicen stoppt der Agent erneut und zeigt das **grafische Slicer- & Safety-Cockpit (`STAGE 2 · SLICER & SAFETY GATE`)**: **Stützen (`ON/OFF`)**, **Brim (`ON/OFF`)**, **Profil (`part_intent`)**, **Bauteilmaße**, **Filament/AMS-Slot**, **Düsen- & Betttemperatur**, **Gewicht (`g`) & Druckzeit**, **Platten-Vorschaubild** und **Live-Kamerabild vom Druckbett**. Willst du andere Stützen oder mehr Infill, slict er sofort neu. | [`rules/AGENTS.md`](./rules/AGENTS.md) §5, [`safety_card.py`](./scripts/bambu_runtime/ui_templates/safety_card.py) |
+| **Freigabe 3: Unumgehbarer App-Dialog (`force_ask`)** | Erst nach deiner ausdrücklichen Freigabe von Stufe 2 ruft der Agent `bambu_start_print(..., human_confirmed=True)` auf. Der Root-`PreToolUse`-Hook prüft kryptografisch `${PLUGIN_DATA}/receipts/<slice_sha256>.json` + `.gcode.3mf`: **manipuliert / ungeprüft → `deny`**; **gültig → `force_ask` (nativer Erlauben/Ablehnen-Systemdialog in der Antigravity App — selbst im Auto-/Turbo-Modus!)**. Rohe Befehle (`bambu_send_raw_command`) sind immer `deny`. | [`hooks.json`](./hooks.json), [`pre_print_safety_hook.py`](./scripts/pre_print_safety_hook.py) |
+| **Not-Stopp jederzeit sofort (`allow`)** | Sicherheits- und Lichtbefehle ohne Heiz-/Bewegungsrisiko (`stop`, `pause`, `light_on`, `light_off`) werden sofort ohne Rückfrage-Verzögerung ausgeführt. | [`pre_print_safety_hook.py`](./scripts/pre_print_safety_hook.py) |
 
 > [!IMPORTANT]
-> **Kurz gesagt für alle Teams & Nutzer:** Der Agent bereitet **alles** fix und fertig vor — aber die **letzte Entscheidung vor dem Aufheizen** liegt immer doppelt beim Menschen: erst durch Prüfung von 3D-Vorschau, Stützen & Druckbettkamera im Chat und anschließend durch deinen Klick auf **Erlauben** im nativen Antigravity-App-Dialog.
+> **Kurz gesagt:** **1. CAD/Blender bauen → Mensch gibt 3D-Modell grafisch frei → 2. Slicen → Mensch gibt Stützen, Druckeinstellungen & freies Druckbett grafisch frei → 3. Klick auf „Erlauben“ im Antigravity-Systemdialog → Druck startet!**
 
 ---
 
@@ -83,14 +84,14 @@ Unterstützte Installer-Flags:
 ### Schritt 3 — Bambu Lab Drucker für drahtlosen WLAN-Zugriff vorbereiten
 
 > [!NOTE]
-> **Kein Netzwerkkabel nötig!** Bambus Bezeichnung *„LAN Only Mode“* bedeutet einfach **lokales Heim-WLAN** (direkte Verbindung zwischen deinem Computer und deinem Drucker ohne Umweg über die Bambu-Cloud).
+> **Kein Netzwerkkabel nötig!** Bambus Bezeichnung *„Nur LAN“ / „LAN Only Mode“* bedeutet **lokales Heim-WLAN** (direkte Verbindung zwischen deinem Computer und deinem Drucker über dein WLAN zu Hause ohne Umweg über die Bambu-Cloud).
 
 - **Für vollautomatischen Direktdruck + Live-Kamera über WLAN (`lan_direct`):**
-  Aktiviere einmalig am Touchscreen deines Bambu Lab Druckers (z. B. **Bambu Lab P2S**, X1C, P1S, A1, A1 Mini, H2S/H2D):
-  1. **Settings → WLAN → LAN Only Mode: ON**
-  2. **Settings → WLAN → Developer Mode: ON** *(schaltet das `print.fun & 0x20000000`-Signatur-Gate für lokale Druckstarts & FTPS-`/cache`-Uploads frei)*
-  3. **Settings → General → LAN Mode Liveview: ON** *(aktiviert WLAN-Kamera-Snapshots direkt im Chat)*
-  Lies den 8-stelligen **LAN Access Code** am Display ab — du gibst ihn später ausschließlich über Antigravitys sichere `<credential-card>` ein (niemals als Klartext im Chat).
+  Aktiviere einmalig am Touchscreen deines Bambu Lab Druckers:
+  - **Bambu Lab P2S / H2-Serie / X1-Serie:** **Zahnrad (`Einstellungen`) → `Nur LAN` (`LAN Only`)** → **`Nur-LAN-Modus`: EIN** (+ **`Live-Ansicht des LAN-Modus`: EIN**) → direkt darunter **`Entwicklermodus`: EIN** *(Hinweis bestätigen → aktivieren)*.
+  - **A1 / A1 Mini:** **`Einstellungen` → Seite 3 → `Nur-LAN-Modus`: EIN → `Entwicklermodus`: EIN**.
+  - **P1S / P1P:** **`Einstellungen` → `WLAN` → `Nur LAN-Modus`: EIN → nach unten scrollen → `Entwicklermodus`: EIN**.
+  Auf derselben Seite stehen deine **WLAN-IP-Adresse** und der 8-stellige **Zugangscode (`Access Code`)** — den Code gibst du einmalig über Antigravitys sichere `<credential-card>` ein (die 15-stellige Seriennummer liest das Plugin automatisch aus dem TLS-Zertifikat des Druckers aus!).
 - **Alternativ ohne Umstellung am Drucker (`offline_3mf` / lokales Bambu Studio):**
   Wenn dein Drucker im Bambu-Cloud-Modus bleiben soll (z. B. für die *Bambu Handy*-App), musst du am Touchscreen nichts ändern: Das Plugin erstellt und prüft die `.gcode.3mf` komplett fertig in `${PLUGIN_DATA}/druckdateien/`, sodass du sie lokal mit einem Klick in **Bambu Studio** öffnen und offiziell signiert drucken kannst.
 
