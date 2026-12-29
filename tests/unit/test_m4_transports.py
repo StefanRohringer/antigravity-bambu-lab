@@ -434,3 +434,76 @@ def test_m4_tls_8883_cert_probe_notify_inference_and_auto_serial_resolution(
     finally:
         t.join(timeout=3.0)
 
+
+def test_m4_lan_access_code_touchscreen_rotation_vault_reset_and_hot_rotation(tmp_path: Path) -> None:
+    from bambu_runtime.secret_store import get_secret
+    from tests.e2e.helpers import assert_cli_error, assert_cli_ok, assert_no_secret_leak, run_cli_tool
+
+    data_dir = tmp_path / "rotation_data"
+    old_code = "OldPin11"
+    new_code = "NewPin22"
+    third_code = "RotPin33"
+
+    with MockBambuP2SHarness(access_code=old_code) as harness:
+        # 1) Initial setup vaults `old_code` under 0600 Fernet without leaking to stdout or printers.json
+        env1 = harness.env_vars(extra={"BAMBU_LAN_ACCESS_CODE": old_code})
+        r_cfg1 = run_cli_tool("bambu_configure_printer", harness.configure_args(), data_dir=data_dir, env_overrides=env1)
+        cfg1 = assert_cli_ok(r_cfg1)
+        assert cfg1["has_vaulted_access_code"] is True
+        assert get_secret("default.access_code", data_dir=data_dir, env={}) == old_code
+        assert_no_secret_leak(r_cfg1.stdout + r_cfg1.stderr, [old_code])
+
+        # 2) User taps "Refresh Access Code" on Bambu touchscreen -> printer now requires `new_code`!
+        harness.mqtt.access_code = new_code
+        harness.ftps.access_code = new_code
+        harness.rtsps.access_code = new_code
+
+        # Before user updates <credential-card>, old code is rejected cleanly with rotation guidance & zero leak
+        r_fail = run_cli_tool("bambu_get_printer_state", {}, data_dir=data_dir, env_overrides=env1)
+        err_doc = assert_cli_error(r_fail, expected_exit=2)
+        assert err_doc["error_code"] == "MQTT_AUTH_FAILED"
+        assert "rotate_access_code" in err_doc["message"]
+        assert_no_secret_leak(r_fail.stdout + r_fail.stderr, [old_code, new_code])
+
+        # 3) User enters `new_code` via <credential-card> (`BAMBU_LAN_ACCESS_CODE=new_code`) and queries state directly:
+        #    Hot-rotation automatically retries with `new_code`, succeeds, and atomically overwrites the 0600 Fernet vault!
+        env2 = harness.env_vars(extra={"BAMBU_LAN_ACCESS_CODE": new_code})
+        r_hot = run_cli_tool("bambu_get_printer_state", {}, data_dir=data_dir, env_overrides=env2)
+        st_hot = assert_cli_ok(r_hot)
+        assert st_hot["connected"] is True
+        assert get_secret("default.access_code", data_dir=data_dir, env={}) == new_code
+        assert_no_secret_leak(r_hot.stdout + r_hot.stderr, [old_code, new_code])
+
+        # 4) Explicit `bambu_configure_printer({"rotate_access_code": True})` with no env code purges the vault while
+        #    preserving existing `printer_ip`, `transport_mode="lan_direct"`, `printer_model`, and custom ports!
+        env_empty = harness.env_vars(extra={"BAMBU_LAN_ACCESS_CODE": ""})
+        r_purge = run_cli_tool(
+            "bambu_configure_printer",
+            {"printer_id": "default", "rotate_access_code": True},
+            data_dir=data_dir,
+            env_overrides=env_empty,
+        )
+        purged = assert_cli_ok(r_purge)
+        assert purged["has_vaulted_access_code"] is False
+        assert purged["has_access_code"] is False
+        assert purged["transport_mode"] == "lan_direct"
+        assert purged["printer_ip"] == "127.0.0.1"
+        assert get_secret("default.access_code", data_dir=data_dir, env={}) is None
+
+        # 5) Entering `third_code` and calling `rotate_access_code=True` vaults `third_code` cleanly
+        harness.mqtt.access_code = third_code
+        env3 = harness.env_vars(extra={"BAMBU_LAN_ACCESS_CODE": third_code})
+        r_rot3 = run_cli_tool(
+            "bambu_configure_printer",
+            {"printer_id": "default", "rotate_access_code": True},
+            data_dir=data_dir,
+            env_overrides=env3,
+        )
+        cfg3 = assert_cli_ok(r_rot3)
+        assert cfg3["has_vaulted_access_code"] is True
+        assert get_secret("default.access_code", data_dir=data_dir, env={}) == third_code
+        st3 = assert_cli_ok(run_cli_tool("bambu_get_printer_state", {}, data_dir=data_dir, env_overrides=env_empty))
+        assert st3["connected"] is True
+        assert_no_secret_leak((data_dir / "printers.json").read_text(encoding="utf-8"), [old_code, new_code, third_code])
+
+

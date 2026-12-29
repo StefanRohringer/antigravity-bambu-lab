@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import hmac
 import json
@@ -30,10 +31,12 @@ from ..models import (
 )
 from ..secret_store import (
     SecretStoreError,
+    delete_secret,
     get_printer_credentials,
     load_printer_config,
     normalize_secret_key,
     save_printer_config,
+    store_secret,
 )
 from ..slicer_pipeline.fleet_registry import resolve_printer_model_spec
 from .camera_client import capture_printer_camera_snapshot
@@ -103,9 +106,10 @@ def configure_printer_profile(
     ftps_port: int | None = None,
     mqtt_port: int | None = None,
     camera_port: int | None = None,
+    rotate_access_code: bool = False,
     data_dir: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Validate and persist a redacted Bambu Lab printer profile + vault any present env secrets."""
+    """Validate and persist a redacted Bambu Lab printer profile + vault/rotate any present env secrets."""
     try:
         norm_pid = normalize_secret_key(printer_id)
     except ValueError as exc:
@@ -142,6 +146,13 @@ def configure_printer_profile(
         exp_dir_str = str(exp_p)
 
     import os
+
+    if rotate_access_code:
+        try:
+            delete_secret(f"{norm_pid}.access_code", data_dir=data_dir)
+            delete_secret(f"{norm_pid}.lan_access_code", data_dir=data_dir)
+        except SecretStoreError as exc:
+            raise TransportError("SECRET_STORE_ERROR", str(exc)) from exc
 
     cfg_payload: dict[str, Any] = {
         "printer_id": norm_pid,
@@ -189,6 +200,46 @@ def configure_printer_profile(
         return save_printer_config(cfg_payload, printer_id=norm_pid, data_dir=data_dir)
     except SecretStoreError as exc:
         raise TransportError("SECRET_STORE_ERROR", str(exc)) from exc
+
+
+_LAN_AUTH_ERROR_CODES: frozenset[str] = frozenset(
+    {"MQTT_AUTH_FAILED", "FTPS_AUTH_FAILED", "CAMERA_AUTH_FAILED"}
+)
+
+
+def _run_lan_with_code_rotation(
+    cfg: PrinterConfig,
+    creds: dict[str, str | None],
+    data_dir: str | Path | None,
+    operation_fn: Any,
+) -> Any:
+    """Execute `operation_fn(access_code)` with automatic hot-rotation to updated `os.environ[access_code_env]`."""
+    import os
+
+    env_name = (cfg.access_code_env or "BAMBU_LAN_ACCESS_CODE").strip()
+    env_code = os.environ.get(env_name, "").strip()
+    primary_code = (creds.get("access_code") or "").strip() or env_code
+    if not primary_code:
+        raise TransportError(
+            "MISSING_LAN_ACCESS_CODE",
+            f"Missing Bambu LAN Access Code (set {env_name} via <credential-card kind=\"raw_secret\" env-var=\"{env_name}\">; never paste in chat).",
+        )
+    try:
+        return operation_fn(primary_code)
+    except TransportError as exc:
+        if exc.error_code not in _LAN_AUTH_ERROR_CODES:
+            raise
+        if env_code and env_code != primary_code:
+            res = operation_fn(env_code)
+            with contextlib.suppress(Exception):
+                store_secret(f"{cfg.printer_id}.access_code", env_code, data_dir=data_dir)
+            return res
+        raise TransportError(
+            exc.error_code,
+            f"{exc.message} If the 8-character LAN Access Code was changed on the Bambu printer touchscreen, "
+            f"call bambu_configure_printer(printer_id={cfg.printer_id!r}, rotate_access_code=True) and emit "
+            f"<credential-card kind=\"raw_secret\" env-var=\"{env_name}\"> to enter the new code securely.",
+        ) from exc
 
 
 def _dict_to_printer_config(raw: dict[str, Any]) -> PrinterConfig:
@@ -329,30 +380,27 @@ def get_printer_live_state(
     host = cfg.effective_host()
     if not host:
         raise TransportError("MISSING_PRINTER_IP", f"Printer {cfg.printer_id!r} is in lan_direct mode without printer_ip.")
-    access_code = (creds.get("access_code") or "").strip()
-    if not access_code:
-        raise TransportError(
-            "MISSING_LAN_ACCESS_CODE",
-            f"Missing Bambu LAN Access Code (set {cfg.access_code_env} via <credential-card> or environment).",
+
+    def _query_lan_state(cur_code: str) -> PrinterLiveState:
+        with BambuMqttSession(
+            host=host,
+            port=cfg.effective_mqtt_port(8883),
+            serial=creds.get("serial") or cfg.serial or PLACEHOLDER_SERIAL,
+            access_code=cur_code,
+        ) as sess:
+            merged_print, _ = sess.query_pushall_and_merge_deltas()
+            eff_serial = sess.serial
+
+        return parse_mqtt_print_dict_to_live_state(
+            merged_print,
+            printer_id=cfg.printer_id,
+            printer_name=spec.canonical_name,
+            printer_spec=spec,
+            serial=creds.get("serial") or cfg.serial or (eff_serial if eff_serial != PLACEHOLDER_SERIAL else None),
+            transport_mode="lan_direct",
         )
 
-    with BambuMqttSession(
-        host=host,
-        port=cfg.effective_mqtt_port(8883),
-        serial=creds.get("serial") or cfg.serial or PLACEHOLDER_SERIAL,
-        access_code=access_code,
-    ) as sess:
-        merged_print, _ = sess.query_pushall_and_merge_deltas()
-        eff_serial = sess.serial
-
-    return parse_mqtt_print_dict_to_live_state(
-        merged_print,
-        printer_id=cfg.printer_id,
-        printer_name=spec.canonical_name,
-        printer_spec=spec,
-        serial=creds.get("serial") or cfg.serial or (eff_serial if eff_serial != PLACEHOLDER_SERIAL else None),
-        transport_mode="lan_direct",
-    )
+    return _run_lan_with_code_rotation(cfg, creds, data_dir, _query_lan_state)
 
 
 def capture_camera_snapshot_for_printer(
@@ -411,29 +459,6 @@ def capture_camera_snapshot_for_printer(
     host = cfg.effective_host()
     if not host:
         raise TransportError("MISSING_PRINTER_IP", "Printer IP is required for LAN camera snapshot.")
-    access_code = (creds.get("access_code") or "").strip()
-    if not access_code:
-        raise TransportError("MISSING_LAN_ACCESS_CODE", f"Missing Bambu LAN Access Code ({cfg.access_code_env}).")
-
-    if spec.camera_protocol == "rtsps_322":
-        try:
-            with BambuMqttSession(
-                host=host,
-                port=cfg.effective_mqtt_port(8883),
-                serial=creds.get("serial") or cfg.serial or "01P00A000000000",
-                access_code=access_code,
-                timeout_seconds=2.5,
-            ) as sess:
-                _, ipcam_info = sess.query_pushall_and_merge_deltas(drain_window_s=0.06)
-                if str(ipcam_info.get("rtsp_url") or "").strip().lower() == "disable":
-                    raise TransportError(
-                        "CAMERA_LIVEVIEW_DISABLED",
-                        f"{spec.canonical_name} reports ipcam.rtsp_url='disable'. Enable 'Settings -> General -> LAN Mode Liveview' on the printer touchscreen.",
-                    )
-        except TransportError as exc:
-            if exc.error_code == "CAMERA_LIVEVIEW_DISABLED":
-                raise
-            # If MQTT wasn't running during an isolated camera-only test, proceed directly to the camera port!
 
     import os
 
@@ -447,20 +472,44 @@ def capture_camera_snapshot_for_printer(
             cam_port = int(raw_proto_port)
         else:
             cam_port = cfg.effective_camera_port(default_cam_port)
-    cam_res = capture_printer_camera_snapshot(
-        protocol=spec.camera_protocol,
-        host=host,
-        port=cam_port,
-        access_code=access_code,
-        output_path=out_p,
-    )
-    return {
-        "available": True,
-        "transport_mode": "lan_direct",
-        "printer_id": cfg.printer_id,
-        "printer_model": spec.canonical_name,
-        **cam_res,
-    }
+
+    def _capture_lan_cam(cur_code: str) -> dict[str, Any]:
+        if spec.camera_protocol == "rtsps_322":
+            try:
+                with BambuMqttSession(
+                    host=host,
+                    port=cfg.effective_mqtt_port(8883),
+                    serial=creds.get("serial") or cfg.serial or "01P00A000000000",
+                    access_code=cur_code,
+                    timeout_seconds=2.5,
+                ) as sess:
+                    _, ipcam_info = sess.query_pushall_and_merge_deltas(drain_window_s=0.06)
+                    if str(ipcam_info.get("rtsp_url") or "").strip().lower() == "disable":
+                        raise TransportError(
+                            "CAMERA_LIVEVIEW_DISABLED",
+                            f"{spec.canonical_name} reports ipcam.rtsp_url='disable'. Enable 'Settings -> General -> LAN Mode Liveview' on the printer touchscreen.",
+                        )
+            except TransportError as exc:
+                if exc.error_code == "CAMERA_LIVEVIEW_DISABLED":
+                    raise
+                # If MQTT wasn't running during an isolated camera-only test, proceed directly to the camera port!
+
+        cam_res = capture_printer_camera_snapshot(
+            protocol=spec.camera_protocol,
+            host=host,
+            port=cam_port,
+            access_code=cur_code,
+            output_path=out_p,
+        )
+        return {
+            "available": True,
+            "transport_mode": "lan_direct",
+            "printer_id": cfg.printer_id,
+            "printer_model": spec.canonical_name,
+            **cam_res,
+        }
+
+    return _run_lan_with_code_rotation(cfg, creds, data_dir, _capture_lan_cam)
 
 
 def start_verified_print(
@@ -533,82 +582,82 @@ def start_verified_print(
     host = cfg.effective_host()
     if not host:
         raise TransportError("MISSING_PRINTER_IP", "printer_ip is required for lan_direct printing.")
-    access_code = (creds.get("access_code") or "").strip()
-    if not access_code:
-        raise TransportError("MISSING_LAN_ACCESS_CODE", f"Missing Bambu LAN Access Code ({cfg.access_code_env}).")
     serial = creds.get("serial") or cfg.serial or PLACEHOLDER_SERIAL
 
-    with BambuMqttSession(
-        host=host,
-        port=cfg.effective_mqtt_port(8883),
-        serial=serial,
-        access_code=access_code,
-    ) as mqtt_pre:
-        eff_serial = mqtt_pre.serial
-        merged_pre, _ = mqtt_pre.query_pushall_and_merge_deltas()
-        live_state = parse_mqtt_print_dict_to_live_state(
-            merged_pre,
-            printer_id=cfg.printer_id,
-            printer_name=spec.canonical_name,
+    def _dispatch_lan_print(cur_code: str) -> PrintJobResult:
+        with BambuMqttSession(
+            host=host,
+            port=cfg.effective_mqtt_port(8883),
+            serial=serial,
+            access_code=cur_code,
+        ) as mqtt_pre:
+            eff_serial = mqtt_pre.serial
+            merged_pre, _ = mqtt_pre.query_pushall_and_merge_deltas()
+            live_state = parse_mqtt_print_dict_to_live_state(
+                merged_pre,
+                printer_id=cfg.printer_id,
+                printer_name=spec.canonical_name,
+                printer_spec=spec,
+                serial=eff_serial,
+                transport_mode="lan_direct",
+            )
+            mapped_slots, ams_map2 = validate_ams_and_printer_preflight(
+                live_state=live_state,
+                receipt=receipt,
+                use_ams=options.use_ams,
+                ams_slot_mapping=options.ams_slot_mapping,
+            )
+
+        remote_name = sanitize_remote_3mf_filename(Path(receipt.gcode_3mf_path).name)
+        upload_info = upload_gcode_3mf_via_ftps(
+            host=host,
+            port=cfg.effective_ftps_port(990),
+            access_code=cur_code,
+            local_gcode_3mf_path=Path(receipt.gcode_3mf_path),
+            remote_filename=remote_name,
+        )
+
+        project_cmd = build_project_file_mqtt_command(
             printer_spec=spec,
-            serial=eff_serial,
-            transport_mode="lan_direct",
-        )
-        mapped_slots, ams_map2 = validate_ams_and_printer_preflight(
-            live_state=live_state,
             receipt=receipt,
+            remote_filename=remote_name,
             use_ams=options.use_ams,
-            ams_slot_mapping=options.ams_slot_mapping,
+            mapped_global_slots=mapped_slots,
+            ams_mapping2=ams_map2,
+            bed_leveling=options.bed_leveling,
+            flow_cali=options.flow_cali,
+            timelapse=options.timelapse,
+            vibration_cali=options.vibration_cali,
+            layer_inspect=options.layer_inspect,
         )
 
-    remote_name = sanitize_remote_3mf_filename(Path(receipt.gcode_3mf_path).name)
-    upload_info = upload_gcode_3mf_via_ftps(
-        host=host,
-        port=cfg.effective_ftps_port(990),
-        access_code=access_code,
-        local_gcode_3mf_path=Path(receipt.gcode_3mf_path),
-        remote_filename=remote_name,
-    )
+        with BambuMqttSession(
+            host=host,
+            port=cfg.effective_mqtt_port(8883),
+            serial=eff_serial,
+            access_code=cur_code,
+        ) as mqtt_pub:
+            mqtt_pub.publish_json(project_cmd, qos=1)
 
-    project_cmd = build_project_file_mqtt_command(
-        printer_spec=spec,
-        receipt=receipt,
-        remote_filename=remote_name,
-        use_ams=options.use_ams,
-        mapped_global_slots=mapped_slots,
-        ams_mapping2=ams_map2,
-        bed_leveling=options.bed_leveling,
-        flow_cali=options.flow_cali,
-        timelapse=options.timelapse,
-        vibration_cali=options.vibration_cali,
-        layer_inspect=options.layer_inspect,
-    )
+        p_inner = project_cmd["print"]
+        return PrintJobResult(
+            job_id=f"job_{receipt.slice_sha256[:10]}",
+            dispatched=True,
+            transport_mode="lan_direct",
+            printer_id=cfg.printer_id,
+            printer_model=spec.canonical_name,
+            model_id=spec.model_id,
+            slice_sha256=receipt.slice_sha256,
+            remote_path_or_export_path=str(upload_info["remote_path"]),
+            project_file_url=str(p_inner["url"]),
+            ams_mapping=p_inner.get("ams_mapping"),
+            ams_mapping2=p_inner.get("ams_mapping2"),
+            use_ams=options.use_ams,
+            status="dispatched",
+            message=f"Uploaded {remote_name} via Implicit FTPS and started print on {spec.canonical_name}.",
+        )
 
-    with BambuMqttSession(
-        host=host,
-        port=cfg.effective_mqtt_port(8883),
-        serial=eff_serial,
-        access_code=access_code,
-    ) as mqtt_pub:
-        mqtt_pub.publish_json(project_cmd, qos=1)
-
-    p_inner = project_cmd["print"]
-    return PrintJobResult(
-        job_id=f"job_{receipt.slice_sha256[:10]}",
-        dispatched=True,
-        transport_mode="lan_direct",
-        printer_id=cfg.printer_id,
-        printer_model=spec.canonical_name,
-        model_id=spec.model_id,
-        slice_sha256=receipt.slice_sha256,
-        remote_path_or_export_path=str(upload_info["remote_path"]),
-        project_file_url=str(p_inner["url"]),
-        ams_mapping=p_inner.get("ams_mapping"),
-        ams_mapping2=p_inner.get("ams_mapping2"),
-        use_ams=options.use_ams,
-        status="dispatched",
-        message=f"Uploaded {remote_name} via Implicit FTPS and started print on {spec.canonical_name}.",
-    )
+    return _run_lan_with_code_rotation(cfg, creds, data_dir, _dispatch_lan_print)
 
 
 def control_active_print(
@@ -645,27 +694,27 @@ def control_active_print(
     host = cfg.effective_host()
     if not host:
         raise TransportError("MISSING_PRINTER_IP", "printer_ip is required for lan_direct control.")
-    access_code = (creds.get("access_code") or "").strip()
-    if not access_code:
-        raise TransportError("MISSING_LAN_ACCESS_CODE", f"Missing Bambu LAN Access Code ({cfg.access_code_env}).")
     serial = creds.get("serial") or cfg.serial or "01P00A000000000"
 
-    with BambuMqttSession(
-        host=host,
-        port=cfg.effective_mqtt_port(8883),
-        serial=serial,
-        access_code=access_code,
-    ) as sess:
-        sess.publish_json(mqtt_cmd, qos=qos)
+    def _publish_lan_control(cur_code: str) -> dict[str, Any]:
+        with BambuMqttSession(
+            host=host,
+            port=cfg.effective_mqtt_port(8883),
+            serial=serial,
+            access_code=cur_code,
+        ) as sess:
+            sess.publish_json(mqtt_cmd, qos=qos)
 
-    return {
-        "printer_id": cfg.printer_id,
-        "transport_mode": "lan_direct",
-        "action": action.strip().lower(),
-        "value": value,
-        "qos": qos,
-        "dispatched": True,
-    }
+        return {
+            "printer_id": cfg.printer_id,
+            "transport_mode": "lan_direct",
+            "action": action.strip().lower(),
+            "value": value,
+            "qos": qos,
+            "dispatched": True,
+        }
+
+    return _run_lan_with_code_rotation(cfg, creds, data_dir, _publish_lan_control)
 
 
 def export_offline_3mf_bundle(

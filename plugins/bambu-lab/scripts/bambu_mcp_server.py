@@ -442,6 +442,14 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "ftps_port": {"type": ["integer", "null"], "default": None},
                 "mqtt_port": {"type": ["integer", "null"], "default": None},
                 "camera_port": {"type": ["integer", "null"], "default": None},
+                "rotate_access_code": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": (
+                        "Purge any previously vaulted LAN Access Code for this printer_id (preserving existing IP/model/mode "
+                        "when omitted) and vault a newly entered BAMBU_LAN_ACCESS_CODE from <credential-card> if present."
+                    ),
+                },
             },
             "additionalProperties": False,
         },
@@ -899,27 +907,43 @@ def dispatch_tool_call(
         )
 
     if tool_name == "bambu_configure_printer":
+        from bambu_runtime.secret_store import load_printer_config
         from bambu_runtime.transports import configure_printer_profile
 
-        ams_en = _require_bool(arguments.get("ams_enabled", True), "ams_enabled")
-        fp = _require_optional_port(arguments.get("ftps_port"), "ftps_port")
-        mp = _require_optional_port(arguments.get("mqtt_port"), "mqtt_port")
-        cp = _require_optional_port(arguments.get("camera_port"), "camera_port")
+        rot_ac = _require_bool(arguments.get("rotate_access_code", False), "rotate_access_code")
+        pid_arg = arguments.get("printer_id", DEFAULT_PRINTER_ID)
+        prior_cfg: dict[str, Any] = {}
+        if rot_ac and isinstance(pid_arg, str) and pid_arg.strip():
+            with contextlib.suppress(Exception):
+                prior_cfg = load_printer_config(pid_arg, data_dir=data_dir, include_serial=True) or {}
+
+        def _pick(key: str, default_val: Any = None) -> Any:
+            if key in arguments:
+                return arguments[key]
+            if rot_ac and key in prior_cfg and prior_cfg[key] is not None:
+                return prior_cfg[key]
+            return default_val
+
+        ams_en = _require_bool(_pick("ams_enabled", True), "ams_enabled")
+        fp = _require_optional_port(_pick("ftps_port"), "ftps_port")
+        mp = _require_optional_port(_pick("mqtt_port"), "mqtt_port")
+        cp = _require_optional_port(_pick("camera_port"), "camera_port")
         return configure_printer_profile(
-            printer_id=arguments.get("printer_id", DEFAULT_PRINTER_ID),
-            printer_model=arguments.get("printer_model", DEFAULT_PRINTER_MODEL),
-            transport_mode=arguments.get("transport_mode", "offline_3mf"),
-            printer_ip=arguments.get("printer_ip"),
-            serial=arguments.get("serial"),
-            access_code_env=arguments.get("access_code_env", "BAMBU_LAN_ACCESS_CODE"),
-            bridge_url=arguments.get("bridge_url"),
-            bridge_token_env=arguments.get("bridge_token_env", "BAMBU_BRIDGE_TOKEN"),
-            export_dir=arguments.get("export_dir"),
+            printer_id=pid_arg,
+            printer_model=_pick("printer_model", DEFAULT_PRINTER_MODEL),
+            transport_mode=_pick("transport_mode", "offline_3mf"),
+            printer_ip=_pick("printer_ip"),
+            serial=_pick("serial"),
+            access_code_env=_pick("access_code_env", "BAMBU_LAN_ACCESS_CODE"),
+            bridge_url=_pick("bridge_url"),
+            bridge_token_env=_pick("bridge_token_env", "BAMBU_BRIDGE_TOKEN"),
+            export_dir=_pick("export_dir"),
             ams_enabled=ams_en,
-            nozzle_diameter_mm=arguments.get("nozzle_diameter_mm", 0.4),
+            nozzle_diameter_mm=_pick("nozzle_diameter_mm", 0.4),
             ftps_port=fp,
             mqtt_port=mp,
             camera_port=cp,
+            rotate_access_code=rot_ac,
             data_dir=data_dir,
         )
 

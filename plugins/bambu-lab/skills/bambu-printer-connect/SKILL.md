@@ -23,6 +23,13 @@ For remote sessions using `bambu_local_bridge.py`:
 <credential-card kind="raw_secret" label="Bambu Local LAN Bridge Bearer Token" env-var="BAMBU_BRIDGE_TOKEN" reason="Authenticate encrypted relay requests between Antigravity and bambu_local_bridge.py on your LAN"></credential-card>
 ```
 
+### Rotating / Changing the LAN Access Code Anytime
+
+Users can tap **Refresh / Regenerate Access Code** on the Bambu printer touchscreen (`Settings → LAN Only / WLAN`) at any time to revoke access:
+1. If a tool reports `MQTT_AUTH_FAILED`, `FTPS_AUTH_FAILED`, or `CAMERA_AUTH_FAILED` (or the user says they changed the code on the printer), run `bambu_configure_printer(printer_id="default", rotate_access_code=True)` to purge the old `0600` Fernet-encrypted vault entry while keeping `printer_ip`, `printer_model`, and `transport_mode`.
+2. Emit a fresh `<credential-card kind="raw_secret" env-var="BAMBU_LAN_ACCESS_CODE" ...>` so the user enters the new 8-character code in a masked field (never in chat text).
+3. As soon as `BAMBU_LAN_ACCESS_CODE` is updated, all live LAN tools (`bambu_get_printer_state`, `bambu_capture_camera_snapshot`, `bambu_start_print`, `bambu_control_print`) also hot-rotate automatically and atomically overwrite `${PLUGIN_DATA}/secrets/<printer_id>.access_code.enc`.
+
 ## Choosing & Configuring Transport Modes (`bambu_configure_printer`)
 
 1. **`lan_direct` (Local Workstation on Same Subnet as Printer)**:
