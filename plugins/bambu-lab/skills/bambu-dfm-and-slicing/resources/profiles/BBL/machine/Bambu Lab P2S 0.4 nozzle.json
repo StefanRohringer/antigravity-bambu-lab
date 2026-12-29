@@ -1,0 +1,32 @@
+{
+  "type": "machine",
+  "setting_id": "GM049",
+  "name": "Bambu Lab P2S 0.4 nozzle",
+  "from": "system",
+  "instantiation": "true",
+  "inherits": "fdm_bbl_3dp_001_common",
+  "include": [
+    "Bambu Lab P2S 0.4 nozzle template machine_start_gcode",
+    "Bambu Lab P2S 0.4 nozzle template machine_end_gcode",
+    "Bambu Lab P2S 0.4 nozzle template layer_change_gcode",
+    "Bambu Lab P2S 0.4 nozzle template time_lapse_gcode",
+    "Bambu Lab P2S 0.4 nozzle template wrapping_detection_gcode",
+    "Bambu Lab P2S 0.4 nozzle template change_filament_gcode"
+  ],
+  "printer_model": "Bambu Lab P2S",
+  "printer_model_id": "N7",
+  "nozzle_diameter": [
+    "0.4"
+  ],
+  "printable_height": "256",
+  "printer_variant": "0.4",
+  "printer_extruder_variant": [
+    "Direct Drive Standard",
+    "Direct Drive High Flow",
+    "Direct Drive E3D High Flow"
+  ],
+  "not_support_bed_type": [
+    "Cool Plate",
+    "3D Effect Plate"
+  ]
+}

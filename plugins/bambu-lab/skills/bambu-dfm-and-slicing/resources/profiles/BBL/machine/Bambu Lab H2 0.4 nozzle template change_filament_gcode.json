@@ -1,0 +1,7 @@
+{
+  "type": "machine",
+  "name": "Bambu Lab H2 0.4 nozzle template change_filament_gcode",
+  "from": "system",
+  "instantiation": "false",
+  "change_filament_gcode": "; Bambu Lab H2 Series AMS filament swap\nM620 S[next_extruder]A\nM204 S9000\nG1 X10 Y310 F18000\nM621 S[next_extruder]A"
+}

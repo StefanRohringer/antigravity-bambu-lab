@@ -1,0 +1,7 @@
+{
+  "type": "machine",
+  "name": "Bambu Lab P2S 0.4 nozzle template time_lapse_gcode",
+  "from": "system",
+  "instantiation": "false",
+  "time_lapse_gcode": "; P2S timelapse trigger\nM971 S11 C10 O0"
+}

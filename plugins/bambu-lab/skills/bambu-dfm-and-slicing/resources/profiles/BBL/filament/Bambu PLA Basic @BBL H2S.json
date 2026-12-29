@@ -1,0 +1,36 @@
+{
+  "type": "filament",
+  "setting_id": "GFSA00_H2S",
+  "name": "Bambu PLA Basic @BBL H2S",
+  "from": "system",
+  "instantiation": "true",
+  "inherits": "Bambu PLA Basic @base",
+  "include": [
+    "fdm_filament_template_direct_dual_e3d"
+  ],
+  "nozzle_temperature": [
+    "220",
+    "220",
+    "220"
+  ],
+  "nozzle_temperature_initial_layer": [
+    "220",
+    "220",
+    "220"
+  ],
+  "textured_plate_temp": [
+    "55",
+    "55",
+    "55"
+  ],
+  "textured_plate_temp_initial_layer": [
+    "55",
+    "55",
+    "55"
+  ],
+  "hot_plate_temp": [
+    "55",
+    "55",
+    "55"
+  ]
+}

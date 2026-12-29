@@ -1,0 +1,27 @@
+{
+  "type": "machine",
+  "name": "Bambu Lab A1 mini 0.4 nozzle",
+  "from": "system",
+  "instantiation": "true",
+  "inherits": "fdm_bbl_3dp_001_common",
+  "include": [
+    "Bambu Lab A1 mini 0.4 nozzle template machine_start_gcode",
+    "Bambu Lab A1 mini 0.4 nozzle template machine_end_gcode",
+    "Bambu Lab P2S 0.4 nozzle template layer_change_gcode",
+    "Bambu Lab A1 mini 0.4 nozzle template change_filament_gcode"
+  ],
+  "printer_model": "Bambu Lab A1 Mini",
+  "printer_model_id": "N1",
+  "nozzle_diameter": [
+    "0.4"
+  ],
+  "printable_area": [
+    "0x0",
+    "180x0",
+    "180x180",
+    "0x180"
+  ],
+  "printable_height": "180",
+  "bed_exclude_area": [],
+  "printer_variant": "0.4"
+}

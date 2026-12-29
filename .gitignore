@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.env
+.env.*
+*.enc
+.master.key
+secrets/
+receipts/
+work/
+printers.json
+print_history.jsonl
+.DS_Store
+.agents/teamwork/

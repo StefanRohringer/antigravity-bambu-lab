@@ -1,0 +1,43 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "bambu-lab",
+  "displayName": "Bambu Lab 3D Print Studio",
+  "version": "0.1.0",
+  "category": "hardware",
+  "description": "Design in parametric CAD or Blender, run 10-point printability and 6-panel visual QA, slice with flattened Bambu Lab P2S and fleet profiles into forensically verified .gcode.3mf plates, preview in an offline 3D viewer, and print safely via LAN FTPS/MQTT, Local Bridge, or Air-Gap 3MF export.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "Antigravity Bambu Lab Studio"
+  },
+  "license": "MIT",
+  "disabled": false,
+  "keywords": [
+    "bambu-lab",
+    "3d-printing",
+    "3d-printer",
+    "p2s",
+    "x1c",
+    "p1s",
+    "a1",
+    "h2d",
+    "slicer",
+    "bambu-studio",
+    "orcaslicer",
+    "3mf",
+    "gcode",
+    "stl",
+    "step",
+    "cad",
+    "build123d",
+    "openscad",
+    "blender",
+    "ams",
+    "mqtt",
+    "ftps"
+  ],
+  "suggestedPrompts": [
+    "Design a parametric desk cable clip, verify printability, slice it for Bambu Lab P2S in Bambu PLA Basic, preview the 3D plate, and prepare it to print.",
+    "Check my Bambu Lab P2S printer status, Developer Mode readiness, AMS filament slots, and nozzle/bed temperatures.",
+    "Validate and slice an existing STL/STEP model for Bambu Lab P2S and export a forensically verified .gcode.3mf to druckdateien/."
+  ]
+}

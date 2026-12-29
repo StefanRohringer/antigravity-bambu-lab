@@ -1,0 +1,12 @@
+{
+  "type": "process",
+  "setting_id": "GP034",
+  "name": "0.20mm Standard @BBL P1P",
+  "from": "system",
+  "instantiation": "true",
+  "inherits": "fdm_process_single_0.20",
+  "compatible_printers": [
+    "Bambu Lab P1P 0.4 nozzle"
+  ],
+  "wall_loops": "3"
+}

@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "bambu": {
+      "command": "python3",
+      "args": [
+        "${PLUGIN_ROOT}/scripts/bambu_mcp_server.py",
+        "--data-dir",
+        "${PLUGIN_DATA}"
+      ],
+      "env": {
+        "PYTHONUNBUFFERED": "1",
+        "PYTHONDONTWRITEBYTECODE": "1"
+      },
+      "timeoutSeconds": 600
+    }
+  }
+}

@@ -1,0 +1,884 @@
+"""Multi-transport manager (`lan_direct`, `local_bridge`, `offline_3mf`, `cloud_readonly`), Air-Gap export, and `gedruckt` calibration."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import math
+import re
+import shutil
+import subprocess
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+from ..env_bootstrap import resolve_plugin_paths
+from ..models import (
+    DEFAULT_PRINTER_ID,
+    TRANSPORT_MODES,
+    ForensicSliceReceipt,
+    PrintDispatchOptions,
+    PrinterConfig,
+    PrinterLiveState,
+    PrintJobResult,
+    PrintOutcomeRecord,
+    parse_duration_seconds,
+    parse_weight_grams,
+)
+from ..secret_store import (
+    SecretStoreError,
+    get_printer_credentials,
+    load_printer_config,
+    normalize_secret_key,
+    save_printer_config,
+)
+from ..slicer_pipeline.fleet_registry import resolve_printer_model_spec
+from .camera_client import capture_printer_camera_snapshot
+from .errors import TransportError
+from .ftps_client import sanitize_remote_3mf_filename, upload_gcode_3mf_via_ftps
+from .mqtt_client import (
+    BambuMqttSession,
+    build_control_print_mqtt_command,
+    build_project_file_mqtt_command,
+    parse_mqtt_print_dict_to_live_state,
+    validate_ams_and_printer_preflight,
+)
+
+_SAFE_PART_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+_SHA256_HEX_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+_VALID_OUTCOME_STATUSES: frozenset[str] = frozenset(
+    {"ok", "fehl", "success", "passed", "good", "done", "completed", "failed", "fail", "error", "fit_issue"}
+)
+
+
+def load_verified_receipt(slice_sha256: str, *, data_dir: str | Path | None = None) -> ForensicSliceReceipt:
+    """Load `${PLUGIN_DATA}/receipts/<slice_sha256>.json` and re-verify on-disk `.gcode.3mf` SHA-256."""
+    if not isinstance(slice_sha256, str) or not _SHA256_HEX_RE.fullmatch(slice_sha256.strip()):
+        raise TransportError("INVALID_SLICE_SHA256", f"Invalid slice_sha256 {slice_sha256!r}: must be a 64-char hex SHA-256.")
+    sha_norm = slice_sha256.strip().lower()
+    paths = resolve_plugin_paths(data_dir, initialize=True)
+    receipt_file = paths.receipts_dir / f"{sha_norm}.json"
+    if not receipt_file.is_file():
+        raise TransportError("RECEIPT_NOT_FOUND", f"No verified ForensicSliceReceipt found for slice_sha256={sha_norm}.")
+
+    try:
+        receipt = ForensicSliceReceipt.model_validate_json(receipt_file.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise TransportError("CORRUPT_RECEIPT", f"Corrupt ForensicSliceReceipt JSON for {sha_norm}: {exc}") from exc
+
+    if not hmac.compare_digest(receipt.slice_sha256, sha_norm) or receipt.checks_passed is not True:
+        raise TransportError("UNVERIFIED_RECEIPT", f"Receipt {sha_norm} did not pass forensic checks.")
+
+    gcode_path = Path(receipt.gcode_3mf_path)
+    if not gcode_path.is_file():
+        raise TransportError("TAMPERED_OR_MISSING_3MF", f"Verified .gcode.3mf file is missing on disk: {gcode_path}")
+
+    actual_sha = hashlib.sha256(gcode_path.read_bytes()).hexdigest().lower()
+    if not hmac.compare_digest(actual_sha, sha_norm):
+        raise TransportError(
+            "TAMPERED_3MF_DETECTED",
+            f"SAFETY BLOCK: .gcode.3mf on disk no longer matches verified slice_sha256 ({actual_sha} != {sha_norm})!",
+        )
+    return receipt
+
+
+def configure_printer_profile(
+    *,
+    printer_id: str = DEFAULT_PRINTER_ID,
+    printer_model: str = "Bambu Lab P2S",
+    transport_mode: str = "offline_3mf",
+    printer_ip: str | None = None,
+    serial: str | None = None,
+    access_code_env: str = "BAMBU_LAN_ACCESS_CODE",
+    bridge_url: str | None = None,
+    bridge_token_env: str = "BAMBU_BRIDGE_TOKEN",
+    export_dir: str | None = None,
+    ams_enabled: bool = True,
+    nozzle_diameter_mm: float = 0.4,
+    ftps_port: int | None = None,
+    mqtt_port: int | None = None,
+    camera_port: int | None = None,
+    data_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Validate and persist a redacted Bambu Lab printer profile + vault any present env secrets."""
+    try:
+        norm_pid = normalize_secret_key(printer_id)
+    except ValueError as exc:
+        raise TransportError("INVALID_PRINTER_ID", str(exc)) from exc
+
+    if not isinstance(transport_mode, str) or transport_mode.strip().lower() not in TRANSPORT_MODES:
+        raise TransportError(
+            "INVALID_TRANSPORT_MODE",
+            f"Invalid transport_mode {transport_mode!r}. Supported modes: {', '.join(TRANSPORT_MODES)}.",
+        )
+    mode_norm = transport_mode.strip().lower()
+
+    try:
+        spec = resolve_printer_model_spec(printer_model)
+    except ValueError as exc:
+        raise TransportError("UNKNOWN_PRINTER_MODEL", str(exc)) from exc
+
+    if isinstance(nozzle_diameter_mm, bool) or not isinstance(nozzle_diameter_mm, (int, float)):
+        raise TransportError("INVALID_NOZZLE_DIAMETER", "`nozzle_diameter_mm` must be a number.")
+    noz_f = round(float(nozzle_diameter_mm), 2)
+    if all(abs(noz_f - sn) > 0.01 for sn in spec.supported_nozzles_mm):
+        raise TransportError(
+            "UNSUPPORTED_NOZZLE_DIAMETER",
+            f"Nozzle diameter {noz_f} mm is not supported on {spec.canonical_name} (supported: {spec.supported_nozzles_mm}).",
+        )
+
+    exp_dir_str: str | None = None
+    if export_dir is not None and str(export_dir).strip():
+        exp_p = Path(str(export_dir).strip()).expanduser().resolve(strict=False)
+        paths = resolve_plugin_paths(data_dir, initialize=True)
+        if exp_p == paths.plugin_root or paths.plugin_root in exp_p.parents:
+            raise TransportError("IMMUTABLE_PLUGIN_ROOT", "export_dir must not reside inside immutable PLUGIN_ROOT.")
+        exp_p.mkdir(parents=True, exist_ok=True)
+        exp_dir_str = str(exp_p)
+
+    import os
+
+    cfg_payload: dict[str, Any] = {
+        "printer_id": norm_pid,
+        "printer_model": spec.canonical_name,
+        "model_id": spec.model_id,
+        "transport_mode": mode_norm,
+        "printer_ip": printer_ip.strip() if isinstance(printer_ip, str) and printer_ip.strip() else None,
+        "serial": serial.strip() if isinstance(serial, str) and serial.strip() else None,
+        "access_code_env": (access_code_env or "BAMBU_LAN_ACCESS_CODE").strip(),
+        "bridge_url": bridge_url.strip().rstrip("/") if isinstance(bridge_url, str) and bridge_url.strip() else None,
+        "bridge_token_env": (bridge_token_env or "BAMBU_BRIDGE_TOKEN").strip(),
+        "export_dir": exp_dir_str,
+        "ams_enabled": bool(ams_enabled),
+        "nozzle_diameter_mm": noz_f,
+        "bed_type": spec.default_bed_type,
+        "ftps_port": ftps_port,
+        "mqtt_port": mqtt_port,
+        "camera_port": camera_port,
+    }
+    # Vault active env secrets under 0600 Fernet encryption without writing raw values to printers.json
+    env_ac = os.environ.get(cfg_payload["access_code_env"], "").strip()
+    if env_ac:
+        cfg_payload["access_code"] = env_ac
+    env_bt = os.environ.get(cfg_payload["bridge_token_env"], "").strip()
+    if env_bt:
+        cfg_payload["bridge_token"] = env_bt
+
+    try:
+        return save_printer_config(cfg_payload, printer_id=norm_pid, data_dir=data_dir)
+    except SecretStoreError as exc:
+        raise TransportError("SECRET_STORE_ERROR", str(exc)) from exc
+
+
+def _dict_to_printer_config(raw: dict[str, Any]) -> PrinterConfig:
+    allowed = set(PrinterConfig.model_fields.keys())
+    filtered = {k: v for k, v in raw.items() if k in allowed}
+    return PrinterConfig.model_validate(filtered)
+
+
+def _resolve_active_config(printer_id: str, data_dir: str | Path | None) -> tuple[PrinterConfig, dict[str, str | None]]:
+    try:
+        norm_pid = normalize_secret_key(printer_id)
+        cfg_raw = load_printer_config(norm_pid, data_dir=data_dir, include_serial=True)
+    except SecretStoreError as exc:
+        raise TransportError("CORRUPT_PRINTER_CONFIG", str(exc)) from exc
+    except ValueError as exc:
+        raise TransportError("INVALID_PRINTER_ID", str(exc)) from exc
+
+    if cfg_raw is None:
+        if norm_pid != DEFAULT_PRINTER_ID:
+            raise TransportError("PRINTER_NOT_CONFIGURED", f"Printer profile {printer_id!r} is not configured.")
+        cfg = PrinterConfig(printer_id=DEFAULT_PRINTER_ID)
+    else:
+        cfg = _dict_to_printer_config(cfg_raw)
+
+    try:
+        creds = get_printer_credentials(norm_pid, data_dir=data_dir)
+    except SecretStoreError as exc:
+        raise TransportError("SECRET_STORE_ERROR", str(exc)) from exc
+    return cfg, creds
+
+
+def _bridge_http_request(
+    cfg: PrinterConfig,
+    creds: dict[str, str | None],
+    method: str,
+    endpoint: str,
+    body_obj: dict[str, Any] | None = None,
+    *,
+    timeout: float = 20.0,
+) -> dict[str, Any]:
+    if not cfg.bridge_url:
+        raise TransportError("MISSING_BRIDGE_URL", "bridge_url is required when transport_mode='local_bridge'.")
+    token = (creds.get("bridge_token") or "").strip()
+    url = f"{cfg.bridge_url.rstrip('/')}/{endpoint.lstrip('/')}"
+    headers = {"Accept": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    data: bytes | None = None
+    if body_obj is not None:
+        data = json.dumps(body_obj).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+
+    req = urllib.request.Request(url, data=data, headers=headers, method=method.upper())
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            return json.loads(raw) if raw.strip() else {}
+    except urllib.error.HTTPError as exc:
+        err_body = ""
+        try:
+            err_body = exc.read().decode("utf-8", errors="replace")
+        except Exception:
+            pass
+        if exc.code in (401, 403):
+            raise TransportError(
+                "BRIDGE_AUTH_FAILED",
+                f"Local bridge returned HTTP {exc.code} Unauthorized (verify BAMBU_BRIDGE_TOKEN).",
+            ) from exc
+        try:
+            err_doc = json.loads(err_body)
+            if isinstance(err_doc, dict) and err_doc.get("message"):
+                raise TransportError(str(err_doc.get("error_code") or "BRIDGE_REMOTE_ERROR"), str(err_doc["message"])) from exc
+        except json.JSONDecodeError:
+            pass
+        raise TransportError("BRIDGE_HTTP_ERROR", f"Local bridge HTTP {exc.code} error on {endpoint}.") from exc
+    except urllib.error.URLError as exc:
+        raise TransportError("BRIDGE_UNREACHABLE", f"Unable to connect to local bridge at {cfg.bridge_url}.") from exc
+
+
+def get_printer_live_state(
+    printer_id: str = DEFAULT_PRINTER_ID,
+    *,
+    data_dir: str | Path | None = None,
+) -> PrinterLiveState:
+    """Query live printer state across `lan_direct`, `local_bridge`, `offline_3mf`, and `cloud_readonly`."""
+    cfg, creds = _resolve_active_config(printer_id, data_dir)
+    spec = resolve_printer_model_spec(cfg.printer_model)
+
+    if cfg.transport_mode == "offline_3mf":
+        paths = resolve_plugin_paths(data_dir, initialize=True)
+        exp_dir = str(cfg.export_dir or paths.export_dir)
+        return PrinterLiveState(
+            printer_id=cfg.printer_id,
+            connected=False,
+            transport_mode="offline_3mf",
+            printer_name=spec.canonical_name,
+            printer_model=spec.canonical_name,
+            model_id=spec.model_id,
+            serial_masked=cfg.serial_masked,
+            gcode_state="OFFLINE",
+            stage_code=-1,
+            stage_name="airgap_offline_3mf",
+            developer_mode_ready=False,
+            signature_required=False,
+            guidance_message=f"Air-Gap offline_3mf mode active; verified .gcode.3mf plates export to {exp_dir}.",
+        )
+
+    if cfg.transport_mode == "cloud_readonly":
+        has_tok = bool((creds.get("cloud_token") or "").strip())
+        return PrinterLiveState(
+            printer_id=cfg.printer_id,
+            connected=has_tok,
+            transport_mode="cloud_readonly",
+            printer_name=spec.canonical_name,
+            printer_model=spec.canonical_name,
+            model_id=spec.model_id,
+            serial_masked=cfg.serial_masked,
+            gcode_state="IDLE" if has_tok else "OFFLINE",
+            stage_code=-1,
+            stage_name="cloud_readonly",
+            developer_mode_ready=False,
+            signature_required=True,
+            guidance_message=(
+                "Bambu Cloud read-only telemetry mode (post-2025 Bambu Cloud X.509 command signing blocks third-party "
+                "cloud print starts; use lan_direct, local_bridge, or offline_3mf to print)."
+            ),
+        )
+
+    if cfg.transport_mode == "local_bridge":
+        doc = _bridge_http_request(cfg, creds, "GET", "/v1/state")
+        state_payload = doc.get("state", doc)
+        state = PrinterLiveState.model_validate(state_payload)
+        state.transport_mode = "local_bridge"
+        state.printer_id = cfg.printer_id
+        return state
+
+    # lan_direct
+    host = cfg.effective_host()
+    if not host:
+        raise TransportError("MISSING_PRINTER_IP", f"Printer {cfg.printer_id!r} is in lan_direct mode without printer_ip.")
+    access_code = (creds.get("access_code") or "").strip()
+    if not access_code:
+        raise TransportError(
+            "MISSING_LAN_ACCESS_CODE",
+            f"Missing Bambu LAN Access Code (set {cfg.access_code_env} via <credential-card> or environment).",
+        )
+
+    with BambuMqttSession(
+        host=host,
+        port=cfg.effective_mqtt_port(8883),
+        serial=creds.get("serial") or cfg.serial or "01P00A000000000",
+        access_code=access_code,
+    ) as sess:
+        merged_print, _ = sess.query_pushall_and_merge_deltas()
+
+    return parse_mqtt_print_dict_to_live_state(
+        merged_print,
+        printer_id=cfg.printer_id,
+        printer_name=spec.canonical_name,
+        printer_spec=spec,
+        serial=creds.get("serial") or cfg.serial,
+        transport_mode="lan_direct",
+    )
+
+
+def capture_camera_snapshot_for_printer(
+    printer_id: str = DEFAULT_PRINTER_ID,
+    output_path: str | Path | None = None,
+    *,
+    data_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Capture live JPEG snapshot via `:322` RTSPS, `:6000` TLS binary, `local_bridge`, or clean `offline_3mf` notice."""
+    cfg, creds = _resolve_active_config(printer_id, data_dir)
+    spec = resolve_printer_model_spec(cfg.printer_model)
+    paths = resolve_plugin_paths(data_dir, initialize=True)
+
+    if output_path is not None and str(output_path).strip():
+        out_p = Path(str(output_path).strip()).expanduser().resolve(strict=False)
+    else:
+        out_p = (paths.work_dir / f"camera_{cfg.printer_id}_snapshot.jpg").resolve(strict=False)
+    if out_p == paths.plugin_root or paths.plugin_root in out_p.parents:
+        raise TransportError("IMMUTABLE_PLUGIN_ROOT", "Camera snapshot output_path must not reside inside PLUGIN_ROOT.")
+
+    if cfg.transport_mode in {"offline_3mf", "cloud_readonly"}:
+        return {
+            "available": False,
+            "transport_mode": cfg.transport_mode,
+            "printer_id": cfg.printer_id,
+            "printer_model": spec.canonical_name,
+            "protocol": spec.camera_protocol,
+            "snapshot_path": None,
+            "message": (
+                f"Live LAN camera stream is unavailable in {cfg.transport_mode} mode; "
+                "visually inspect the physical build plate before starting the print."
+            ),
+        }
+
+    if cfg.transport_mode == "local_bridge":
+        doc = _bridge_http_request(cfg, creds, "GET", "/v1/camera")
+        b64_jpg = str(doc.get("jpeg_base64") or "")
+        if not b64_jpg:
+            raise TransportError("CORRUPT_CAMERA_FRAME", "Local bridge returned empty camera frame.")
+        jpg_bytes = base64.b64decode(b64_jpg)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_bytes(jpg_bytes)
+        return {
+            "available": True,
+            "transport_mode": "local_bridge",
+            "printer_id": cfg.printer_id,
+            "printer_model": spec.canonical_name,
+            "protocol": doc.get("protocol", spec.camera_protocol),
+            "snapshot_path": str(out_p),
+            "width": doc.get("width", 0),
+            "height": doc.get("height", 0),
+            "bytes": len(jpg_bytes),
+        }
+
+    # lan_direct: optionally check MQTT ipcam.rtsp_url=="disable" first if MQTT port is reachable
+    host = cfg.effective_host()
+    if not host:
+        raise TransportError("MISSING_PRINTER_IP", "Printer IP is required for LAN camera snapshot.")
+    access_code = (creds.get("access_code") or "").strip()
+    if not access_code:
+        raise TransportError("MISSING_LAN_ACCESS_CODE", f"Missing Bambu LAN Access Code ({cfg.access_code_env}).")
+
+    if spec.camera_protocol == "rtsps_322":
+        try:
+            with BambuMqttSession(
+                host=host,
+                port=cfg.effective_mqtt_port(8883),
+                serial=creds.get("serial") or cfg.serial or "01P00A000000000",
+                access_code=access_code,
+                timeout_seconds=2.5,
+            ) as sess:
+                _, ipcam_info = sess.query_pushall_and_merge_deltas(drain_window_s=0.06)
+                if str(ipcam_info.get("rtsp_url") or "").strip().lower() == "disable":
+                    raise TransportError(
+                        "CAMERA_LIVEVIEW_DISABLED",
+                        f"{spec.canonical_name} reports ipcam.rtsp_url='disable'. Enable 'Settings -> General -> LAN Mode Liveview' on the printer touchscreen.",
+                    )
+        except TransportError as exc:
+            if exc.error_code == "CAMERA_LIVEVIEW_DISABLED":
+                raise
+            # If MQTT wasn't running during an isolated camera-only test, proceed directly to the camera port!
+
+    import os
+
+    default_cam_port = 322 if spec.camera_protocol == "rtsps_322" else 6000
+    if cfg.camera_port is not None:
+        cam_port = cfg.camera_port
+    else:
+        proto_env_var = "BAMBU_RTSPS_PORT" if spec.camera_protocol == "rtsps_322" else "BAMBU_TLS_CAMERA_PORT"
+        raw_proto_port = os.environ.get(proto_env_var, "").strip()
+        if raw_proto_port.isascii() and raw_proto_port.isdigit() and 1 <= int(raw_proto_port) <= 65535:
+            cam_port = int(raw_proto_port)
+        else:
+            cam_port = cfg.effective_camera_port(default_cam_port)
+    cam_res = capture_printer_camera_snapshot(
+        protocol=spec.camera_protocol,
+        host=host,
+        port=cam_port,
+        access_code=access_code,
+        output_path=out_p,
+    )
+    return {
+        "available": True,
+        "transport_mode": "lan_direct",
+        "printer_id": cfg.printer_id,
+        "printer_model": spec.canonical_name,
+        **cam_res,
+    }
+
+
+def start_verified_print(
+    options: PrintDispatchOptions,
+    *,
+    data_dir: str | Path | None = None,
+) -> PrintJobResult:
+    """Enforce defense-in-depth `human_confirmed == True` + receipt integrity + pre-flight checks, then dispatch print."""
+    if options.human_confirmed is not True:
+        raise TransportError(
+            "HUMAN_CONFIRMATION_REQUIRED",
+            "SAFETY BLOCK: bambu_start_print requires explicit `human_confirmed=True` after user approval of the Safety Card.",
+        )
+
+    receipt = load_verified_receipt(options.slice_sha256, data_dir=data_dir)
+    cfg, creds = _resolve_active_config(options.printer_id, data_dir)
+    spec = resolve_printer_model_spec(cfg.printer_model)
+
+    if cfg.transport_mode == "cloud_readonly":
+        raise TransportError(
+            "CLOUD_PRINT_UNSUPPORTED",
+            "transport_mode='cloud_readonly' supports telemetry only because post-2025 Bambu Cloud firmware enforces "
+            "proprietary X.509 command signing. Switch to 'lan_direct', 'local_bridge', or 'offline_3mf'.",
+        )
+
+    if cfg.transport_mode == "offline_3mf":
+        part_id = options.part_id or Path(receipt.gcode_3mf_path).name.split(".", 1)[0]
+        exp_res = export_offline_3mf_bundle(
+            slice_sha256=receipt.slice_sha256,
+            part_id=part_id,
+            version=1,
+            export_dir=options.export_dir or cfg.export_dir,
+            data_dir=data_dir,
+        )
+        return PrintJobResult(
+            job_id=f"{part_id}_v1",
+            dispatched=True,
+            transport_mode="offline_3mf",
+            printer_id=cfg.printer_id,
+            printer_model=spec.canonical_name,
+            model_id=spec.model_id,
+            slice_sha256=receipt.slice_sha256,
+            remote_path_or_export_path=exp_res["gcode_3mf_export_path"],
+            use_ams=options.use_ams,
+            status="exported_offline_3mf",
+            message=f"Verified Air-Gap .gcode.3mf exported to {exp_res['gcode_3mf_export_path']}.",
+        )
+
+    if cfg.transport_mode == "local_bridge":
+        gcode_b64 = base64.b64encode(Path(receipt.gcode_3mf_path).read_bytes()).decode("ascii")
+        resp = _bridge_http_request(
+            cfg,
+            creds,
+            "POST",
+            "/v1/print",
+            {
+                "receipt": receipt.to_dict(),
+                "gcode_3mf_base64": gcode_b64,
+                "options": options.to_dict(),
+            },
+            timeout=45.0,
+        )
+        job_payload = resp.get("job", resp)
+        job_res = PrintJobResult.model_validate(job_payload)
+        job_res.transport_mode = "local_bridge"
+        job_res.printer_id = cfg.printer_id
+        return job_res
+
+    # lan_direct: 1) MQTT pre-flight check FIRST -> 2) FTPS upload -> 3) MQTT print.project_file
+    host = cfg.effective_host()
+    if not host:
+        raise TransportError("MISSING_PRINTER_IP", "printer_ip is required for lan_direct printing.")
+    access_code = (creds.get("access_code") or "").strip()
+    if not access_code:
+        raise TransportError("MISSING_LAN_ACCESS_CODE", f"Missing Bambu LAN Access Code ({cfg.access_code_env}).")
+    serial = creds.get("serial") or cfg.serial or "01P00A000000000"
+
+    with BambuMqttSession(
+        host=host,
+        port=cfg.effective_mqtt_port(8883),
+        serial=serial,
+        access_code=access_code,
+    ) as mqtt_pre:
+        merged_pre, _ = mqtt_pre.query_pushall_and_merge_deltas()
+        live_state = parse_mqtt_print_dict_to_live_state(
+            merged_pre,
+            printer_id=cfg.printer_id,
+            printer_name=spec.canonical_name,
+            printer_spec=spec,
+            serial=serial,
+            transport_mode="lan_direct",
+        )
+        mapped_slots, ams_map2 = validate_ams_and_printer_preflight(
+            live_state=live_state,
+            receipt=receipt,
+            use_ams=options.use_ams,
+            ams_slot_mapping=options.ams_slot_mapping,
+        )
+
+    remote_name = sanitize_remote_3mf_filename(Path(receipt.gcode_3mf_path).name)
+    upload_info = upload_gcode_3mf_via_ftps(
+        host=host,
+        port=cfg.effective_ftps_port(990),
+        access_code=access_code,
+        local_gcode_3mf_path=Path(receipt.gcode_3mf_path),
+        remote_filename=remote_name,
+    )
+
+    project_cmd = build_project_file_mqtt_command(
+        printer_spec=spec,
+        receipt=receipt,
+        remote_filename=remote_name,
+        use_ams=options.use_ams,
+        mapped_global_slots=mapped_slots,
+        ams_mapping2=ams_map2,
+        bed_leveling=options.bed_leveling,
+        flow_cali=options.flow_cali,
+        timelapse=options.timelapse,
+        vibration_cali=options.vibration_cali,
+        layer_inspect=options.layer_inspect,
+    )
+
+    with BambuMqttSession(
+        host=host,
+        port=cfg.effective_mqtt_port(8883),
+        serial=serial,
+        access_code=access_code,
+    ) as mqtt_pub:
+        mqtt_pub.publish_json(project_cmd, qos=1)
+
+    p_inner = project_cmd["print"]
+    return PrintJobResult(
+        job_id=f"job_{receipt.slice_sha256[:10]}",
+        dispatched=True,
+        transport_mode="lan_direct",
+        printer_id=cfg.printer_id,
+        printer_model=spec.canonical_name,
+        model_id=spec.model_id,
+        slice_sha256=receipt.slice_sha256,
+        remote_path_or_export_path=str(upload_info["remote_path"]),
+        project_file_url=str(p_inner["url"]),
+        ams_mapping=p_inner.get("ams_mapping"),
+        ams_mapping2=p_inner.get("ams_mapping2"),
+        use_ams=options.use_ams,
+        status="dispatched",
+        message=f"Uploaded {remote_name} via Implicit FTPS and started print on {spec.canonical_name}.",
+    )
+
+
+def control_active_print(
+    action: str,
+    printer_id: str = DEFAULT_PRINTER_ID,
+    value: str | int | list[int] | None = None,
+    *,
+    data_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Execute QoS-1 print control (`pause`, `resume`, `stop`, `set_speed`, `light_on`, `light_off`, `skip_objects`)."""
+    mqtt_cmd, qos = build_control_print_mqtt_command(action, value)
+    cfg, creds = _resolve_active_config(printer_id, data_dir)
+
+    if cfg.transport_mode == "cloud_readonly":
+        raise TransportError(
+            "CLOUD_CONTROL_UNSUPPORTED",
+            "transport_mode='cloud_readonly' cannot send control commands; switch to 'lan_direct' or 'local_bridge'.",
+        )
+    if cfg.transport_mode == "offline_3mf":
+        raise TransportError(
+            "OFFLINE_MODE_NO_LIVE_CONTROL",
+            "transport_mode='offline_3mf' is Air-Gap file mode with no live network printer connection.",
+        )
+
+    if cfg.transport_mode == "local_bridge":
+        return _bridge_http_request(
+            cfg,
+            creds,
+            "POST",
+            "/v1/control",
+            {"action": action.strip().lower(), "value": value},
+        )
+
+    host = cfg.effective_host()
+    if not host:
+        raise TransportError("MISSING_PRINTER_IP", "printer_ip is required for lan_direct control.")
+    access_code = (creds.get("access_code") or "").strip()
+    if not access_code:
+        raise TransportError("MISSING_LAN_ACCESS_CODE", f"Missing Bambu LAN Access Code ({cfg.access_code_env}).")
+    serial = creds.get("serial") or cfg.serial or "01P00A000000000"
+
+    with BambuMqttSession(
+        host=host,
+        port=cfg.effective_mqtt_port(8883),
+        serial=serial,
+        access_code=access_code,
+    ) as sess:
+        sess.publish_json(mqtt_cmd, qos=qos)
+
+    return {
+        "printer_id": cfg.printer_id,
+        "transport_mode": "lan_direct",
+        "action": action.strip().lower(),
+        "value": value,
+        "qos": qos,
+        "dispatched": True,
+    }
+
+
+def export_offline_3mf_bundle(
+    slice_sha256: str,
+    part_id: str,
+    version: int = 1,
+    export_dir: str | Path | None = None,
+    upload_gdrive_folder_id: str | None = None,
+    *,
+    data_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Export verified `<part_id>_v<version>.gcode.3mf` (+ `.stl`) into `druckdateien/` (`firma.py` handoff layout)."""
+    if not isinstance(part_id, str) or not part_id.strip():
+        raise TransportError("INVALID_PART_ID", "`part_id` must be a non-empty identifier (e.g. 'P007').")
+    clean_pid = part_id.strip()
+    if ".." in clean_pid or "/" in clean_pid or "\\" in clean_pid or not _SAFE_PART_ID_RE.fullmatch(clean_pid):
+        raise TransportError(
+            "INVALID_PART_ID",
+            f"Invalid part_id {part_id!r}: path traversal and special characters are prohibited.",
+        )
+
+    if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+        raise TransportError("INVALID_VERSION", f"`version` must be an integer >= 1 (got {version!r}).")
+
+    receipt = load_verified_receipt(slice_sha256, data_dir=data_dir)
+    paths = resolve_plugin_paths(data_dir, initialize=True)
+
+    if export_dir is not None and str(export_dir).strip():
+        target_dir = Path(str(export_dir).strip()).expanduser().resolve(strict=False)
+    else:
+        cfg_raw = load_printer_config(DEFAULT_PRINTER_ID, data_dir=data_dir)
+        cfg_exp = cfg_raw.get("export_dir") if isinstance(cfg_raw, dict) else None
+        target_dir = Path(str(cfg_exp)).resolve(strict=False) if cfg_exp else paths.export_dir
+
+    if target_dir == paths.plugin_root or paths.plugin_root in target_dir.parents:
+        raise TransportError("IMMUTABLE_PLUGIN_ROOT", "export_dir must not reside inside immutable PLUGIN_ROOT.")
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    src_3mf = Path(receipt.gcode_3mf_path)
+    dst_3mf = target_dir / f"{clean_pid}_v{version}.gcode.3mf"
+    shutil.copy2(src_3mf, dst_3mf)
+
+    # Pair accompanying `<stem>.stl` (or extract `.stl` from `3D/3dmodel.model`) into `druckdateien/<part_id>_v<version>.stl`
+    dst_stl = target_dir / f"{clean_pid}_v{version}.stl"
+    src_dir = src_3mf.parent
+    stem_base = src_3mf.name[:-10] if src_3mf.name.lower().endswith(".gcode.3mf") else src_3mf.stem
+    cand_stls = [src_dir / f"{stem_base}.stl", *sorted(src_dir.glob("*.stl"))]
+    copied_stl = False
+    for cs in cand_stls:
+        if cs.is_file():
+            shutil.copy2(cs, dst_stl)
+            copied_stl = True
+            break
+    if not copied_stl:
+        from ..cad_pipeline.mesh_io import read_3mf_parts, write_binary_stl
+        import trimesh
+
+        parts_3mf, _ = read_3mf_parts(dst_3mf)
+        comb = trimesh.util.concatenate([p.mesh for p in parts_3mf])
+        write_binary_stl(comb, dst_stl)
+
+    gdrive_result: dict[str, Any] | None = None
+    if upload_gdrive_folder_id is not None and str(upload_gdrive_folder_id).strip():
+        folder_id = str(upload_gdrive_folder_id).strip()
+        gdrive_bin = shutil.which("gdrive")
+        if not gdrive_bin:
+            raise TransportError("GDRIVE_CLI_NOT_FOUND", "gdrive CLI was not found on PATH for Drive folder upload.")
+        proc = subprocess.run(
+            [gdrive_bin, "files", "upload", "--parent", folder_id, str(dst_3mf)],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=60.0,
+            check=False,
+        )
+        if proc.returncode != 0:
+            err_msg = ((proc.stderr or "") + "\n" + (proc.stdout or "")).strip()[:400]
+            raise TransportError("GDRIVE_UPLOAD_FAILED", f"gdrive upload to folder {folder_id!r} failed: {err_msg}")
+        gdrive_result = {"uploaded": True, "folder_id": folder_id, "output": (proc.stdout or "").strip()[:300]}
+
+    return {
+        "part_id": clean_pid,
+        "version": version,
+        "slice_sha256": receipt.slice_sha256,
+        "export_dir": str(target_dir),
+        "gcode_3mf_export_path": str(dst_3mf),
+        "stl_export_path": str(dst_stl),
+        "printer_model": receipt.printer_model,
+        "estimated_weight_g": receipt.estimated_weight_g,
+        "estimated_time_s": receipt.estimated_time_s,
+        "gdrive": gdrive_result,
+    }
+
+
+def record_empirical_print_outcome(
+    job_id: str,
+    status: str,
+    actual_weight_g: float | str | None = None,
+    actual_duration_str: str | None = None,
+    failure_mode: str | None = None,
+    dimensional_delta_mm: float | None = None,
+    slice_sha256: str | None = None,
+    *,
+    data_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Record `gedruckt ok/fehl` outcome to `print_history.jsonl`, update calibration multipliers, and advise fixes."""
+    if not isinstance(job_id, str) or not job_id.strip():
+        raise TransportError("INVALID_JOB_ID", "`job_id` must be a non-empty string.")
+    if not isinstance(status, str) or status.strip().lower() not in _VALID_OUTCOME_STATUSES:
+        raise TransportError(
+            "INVALID_OUTCOME_STATUS",
+            f"Invalid outcome status {status!r}. Expected 'ok' or 'fehl' (or 'success'/'failed'/'fit_issue').",
+        )
+    norm_status = status.strip().lower()
+
+    parsed_w: float | None = None
+    if actual_weight_g is not None:
+        try:
+            w_val = parse_weight_grams(actual_weight_g)
+            parsed_w = float(w_val)
+        except (TypeError, ValueError) as exc:
+            raise TransportError("INVALID_WEIGHT", f"Unparseable actual_weight_g {actual_weight_g!r}: {exc}") from exc
+        if not math.isfinite(parsed_w) or parsed_w <= 0.0:
+            raise TransportError("INVALID_WEIGHT", f"`actual_weight_g` must be > 0 grams (got {actual_weight_g!r}).")
+
+    parsed_time_s: int | None = None
+    if actual_duration_str is not None and str(actual_duration_str).strip():
+        try:
+            parsed_time_s = parse_duration_seconds(actual_duration_str)
+        except ValueError as exc:
+            raise TransportError("INVALID_DURATION", f"Unparseable actual_duration_str {actual_duration_str!r}: {exc}") from exc
+        if parsed_time_s is None or parsed_time_s <= 0:
+            raise TransportError("INVALID_DURATION", f"`actual_duration_str` must represent > 0 seconds (got {actual_duration_str!r}).")
+
+    if dimensional_delta_mm is not None:
+        if isinstance(dimensional_delta_mm, bool) or not isinstance(dimensional_delta_mm, (int, float)) or not math.isfinite(float(dimensional_delta_mm)):
+            raise TransportError("INVALID_DIMENSIONAL_DELTA", "`dimensional_delta_mm` must be a finite float.")
+
+    paths = resolve_plugin_paths(data_dir, initialize=True)
+    est_weight_g: float | None = None
+    est_time_s: int | None = None
+    printer_model = "Bambu Lab P2S"
+    filament_type = "PLA"
+
+    if slice_sha256 is not None and str(slice_sha256).strip():
+        sha_clean = str(slice_sha256).strip().lower()
+        r_file = paths.receipts_dir / f"{sha_clean}.json"
+        if r_file.is_file():
+            try:
+                rec_doc = ForensicSliceReceipt.model_validate_json(r_file.read_text(encoding="utf-8"))
+                est_weight_g = rec_doc.estimated_weight_g
+                est_time_s = rec_doc.estimated_time_s
+                printer_model = rec_doc.printer_model
+                if rec_doc.filaments:
+                    filament_type = rec_doc.filaments[0].filament_type
+            except Exception:
+                pass
+
+    succeeded = norm_status in {"ok", "success", "passed", "good", "done", "completed"}
+    advice: list[str] = []
+    rec_overrides: dict[str, Any] = {}
+    fm = (failure_mode or "").strip().lower()
+
+    if not succeeded or fm or (dimensional_delta_mm is not None and abs(float(dimensional_delta_mm)) >= 0.05):
+        if "adhesion" in fm or "warp" in fm or "detach" in fm or (not succeeded and not fm):
+            advice.append(
+                "Bed Adhesion Fix: Clean Textured PEI plate with warm dish soap / IPA, enable 5-8mm outer brim "
+                "(brim_type='outer_only', brim_width='6'), raise initial bed temperature by +5C, and slow initial_layer_speed to 35 mm/s."
+            )
+            rec_overrides.update({"brim_type": "outer_only", "brim_width": "6", "initial_layer_speed": "35"})
+        if "fit" in fm or "dimension" in fm or (dimensional_delta_mm is not None and abs(float(dimensional_delta_mm)) >= 0.02):
+            delta_f = float(dimensional_delta_mm or -0.20)
+            comp = round(-delta_f, 3)
+            advice.append(
+                f"Dimensional Clearance Fix: Observed delta {delta_f:+.3f} mm -> adjust mating CAD hole/clearance parameter by "
+                f"{comp:+.3f} mm (or set xy_hole_compensation='{comp:+.3f}' in slicer overrides)."
+            )
+            rec_overrides["xy_hole_compensation"] = f"{comp:.3f}"
+        if "overhang" in fm or "spaghetti" in fm or "support" in fm:
+            advice.append(
+                "Overhang / Support Fix: Enable tree supports (enable_support=True, support_type='tree(auto)'), "
+                "add 45-degree CAD chamfers beneath ledges, or re-orient part with auto_orient=True."
+            )
+            rec_overrides.update({"enable_support": "1", "support_type": "tree(auto)"})
+        if "string" in fm or "ooze" in fm:
+            advice.append("Stringing Fix: Dry filament spool in AMS 2 Pro / dryer and reduce nozzle temperature by 5-10C.")
+
+    record = PrintOutcomeRecord(
+        job_id=job_id.strip(),
+        status=norm_status,
+        succeeded=succeeded,
+        slice_sha256=slice_sha256.strip().lower() if isinstance(slice_sha256, str) and slice_sha256.strip() else None,
+        printer_model=printer_model,
+        filament_type=filament_type,
+        estimated_weight_g=est_weight_g,
+        actual_weight_g=parsed_w,
+        estimated_time_s=est_time_s,
+        actual_time_s=parsed_time_s,
+        actual_duration_str=actual_duration_str,
+        failure_mode=failure_mode,
+        dimensional_delta_mm=float(dimensional_delta_mm) if dimensional_delta_mm is not None else None,
+        remediation_advice=advice,
+        recommended_overrides=rec_overrides,
+        history_file_path=str(paths.history_file),
+    )
+
+    line_dict = record.to_dict()
+    if record.actual_time_s is not None:
+        line_dict["duration_minutes"] = round(record.actual_time_s / 60.0, 2)
+
+    with paths.history_file.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(line_dict) + "\n")
+
+    # Compute running empirical calibration averages across all successful history entries with paired estimates
+    w_ratios: list[float] = []
+    t_ratios: list[float] = []
+    try:
+        for raw_ln in paths.history_file.read_text(encoding="utf-8").splitlines():
+            if not raw_ln.strip():
+                continue
+            item = json.loads(raw_ln)
+            if item.get("succeeded") is True:
+                if item.get("actual_weight_g") and item.get("estimated_weight_g"):
+                    w_ratios.append(float(item["weight_calibration_factor"]))
+                if item.get("actual_time_s") and item.get("estimated_time_s"):
+                    t_ratios.append(float(item["time_calibration_factor"]))
+    except Exception:
+        pass
+
+    avg_w_mult = round(sum(w_ratios) / len(w_ratios), 4) if w_ratios else record.weight_calibration_factor
+    avg_t_mult = round(sum(t_ratios) / len(t_ratios), 4) if t_ratios else record.time_calibration_factor
+
+    line_dict["running_weight_calibration_multiplier"] = avg_w_mult
+    line_dict["running_time_calibration_multiplier"] = avg_t_mult
+    line_dict["history_sample_count"] = max(len(w_ratios), len(t_ratios), 1 if succeeded else 0)
+    return line_dict

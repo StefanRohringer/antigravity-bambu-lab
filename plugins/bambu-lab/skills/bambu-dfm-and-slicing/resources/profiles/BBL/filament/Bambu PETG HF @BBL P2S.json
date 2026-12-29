@@ -1,0 +1,32 @@
+{
+  "type": "filament",
+  "setting_id": "GFG02_P2S",
+  "name": "Bambu PETG HF @BBL P2S",
+  "from": "system",
+  "instantiation": "true",
+  "inherits": "fdm_filament_pet",
+  "include": [
+    "fdm_filament_template_direct_dual_e3d"
+  ],
+  "filament_id": "GFG02",
+  "nozzle_temperature": [
+    "245",
+    "245",
+    "245"
+  ],
+  "nozzle_temperature_initial_layer": [
+    "245",
+    "245",
+    "245"
+  ],
+  "textured_plate_temp": [
+    "70",
+    "70",
+    "70"
+  ],
+  "hot_plate_temp": [
+    "70",
+    "70",
+    "70"
+  ]
+}

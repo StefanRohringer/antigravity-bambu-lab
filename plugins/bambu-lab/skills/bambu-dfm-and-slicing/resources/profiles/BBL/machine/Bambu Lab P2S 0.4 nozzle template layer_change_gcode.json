@@ -1,0 +1,7 @@
+{
+  "type": "machine",
+  "name": "Bambu Lab P2S 0.4 nozzle template layer_change_gcode",
+  "from": "system",
+  "instantiation": "false",
+  "layer_change_gcode": ";AFTER_LAYER_CHANGE\n;[layer_z]"
+}

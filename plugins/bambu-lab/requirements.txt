@@ -1,0 +1,32 @@
+# Bambu Lab 3D Print Studio Antigravity Plugin (`bambu-lab`) — Runtime Python Dependencies
+#
+# Recommended automatic provisioning into `${PLUGIN_DATA}/venv` (default `~/.local/share/antigravity-bambu-lab/venv`):
+#   bash scripts/install_global.sh --bootstrap-venv --verify
+#   # OR in-chat via MCP tool: bambu_setup_environment(install_missing_python_deps=True)
+#
+# NOTE on `build123d==0.12.0` vs `cadquery-ocp==7.9.3.1.1`:
+# `build123d==0.12.0` declares `cadquery-ocp-novtk`, which unpacks into `site-packages/OCP/` and collides
+# with `cadquery-ocp==7.9.3.1.1`.
+# - With `uv` (recommended):
+#     printf 'cadquery-ocp-novtk\n' > "${TMPDIR:-.}/.uv_excludes.txt"
+#     uv pip install --excludes "${TMPDIR:-.}/.uv_excludes.txt" -r requirements.txt
+# - With plain `pip` (2-step collision-free install performed automatically by `env_bootstrap.py`):
+#     1) Install all packages below EXCEPT `build123d==0.12.0` (plus `build123d` non-OCP dependencies)
+#     2) Run `pip install --prefer-binary --no-deps build123d==0.12.0`
+
+pydantic>=2.10.0
+cryptography>=42.0.0
+trimesh>=4.0.0
+manifold3d>=3.0.0
+shapely>=2.0.0
+scipy>=1.11.0
+matplotlib>=3.8.0
+pillow>=10.0.0
+paho-mqtt>=2.0.0
+mcp>=1.9.0,<2.0.0
+lxml>=5.0.0
+cadquery-ocp==7.9.3.1.1
+cadquery==2.8.0
+build123d==0.12.0
+networkx>=3.0
+rtree>=1.2.0

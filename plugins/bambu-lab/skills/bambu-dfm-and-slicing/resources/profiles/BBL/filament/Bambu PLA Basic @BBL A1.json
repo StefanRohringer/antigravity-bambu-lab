@@ -1,0 +1,23 @@
+{
+  "type": "filament",
+  "setting_id": "GFSA00_A1",
+  "name": "Bambu PLA Basic @BBL A1",
+  "from": "system",
+  "instantiation": "true",
+  "inherits": "Bambu PLA Basic @base",
+  "nozzle_temperature": [
+    "220"
+  ],
+  "nozzle_temperature_initial_layer": [
+    "220"
+  ],
+  "textured_plate_temp": [
+    "55"
+  ],
+  "textured_plate_temp_initial_layer": [
+    "55"
+  ],
+  "hot_plate_temp": [
+    "55"
+  ]
+}

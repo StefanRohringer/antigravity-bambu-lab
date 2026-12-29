@@ -1,0 +1,32 @@
+{
+  "type": "filament",
+  "setting_id": "GFB61_P2S",
+  "name": "Bambu ASA @BBL P2S",
+  "from": "system",
+  "instantiation": "true",
+  "inherits": "fdm_filament_asa",
+  "include": [
+    "fdm_filament_template_direct_dual_e3d"
+  ],
+  "filament_id": "GFB61",
+  "nozzle_temperature": [
+    "260",
+    "260",
+    "260"
+  ],
+  "nozzle_temperature_initial_layer": [
+    "260",
+    "260",
+    "260"
+  ],
+  "textured_plate_temp": [
+    "95",
+    "95",
+    "95"
+  ],
+  "hot_plate_temp": [
+    "95",
+    "95",
+    "95"
+  ]
+}

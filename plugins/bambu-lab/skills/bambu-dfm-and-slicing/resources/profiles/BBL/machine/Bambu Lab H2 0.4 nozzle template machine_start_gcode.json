@@ -1,0 +1,7 @@
+{
+  "type": "machine",
+  "name": "Bambu Lab H2 0.4 nozzle template machine_start_gcode",
+  "from": "system",
+  "instantiation": "false",
+  "machine_start_gcode": ";===== Bambu Lab H2 Series 0.4 nozzle Start G-code =====\nM1002 gcode_claim_action : 2\nM140 S[bed_temperature_initial_layer_single]\nM104 S140\nG28\nG29.1 Z0.0\nM190 S[bed_temperature_initial_layer_single]\nM109 S[nozzle_temperature_initial_layer]\nG92 E0\nG1 X30 Y6 Z0.28 F18000\nG1 X200 Y6 E19.0 F1200\nG92 E0\n;===== End H2 Series Start G-code ====="
+}

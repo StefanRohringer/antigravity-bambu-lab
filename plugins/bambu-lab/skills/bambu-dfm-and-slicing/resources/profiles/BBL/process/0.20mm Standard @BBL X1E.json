@@ -1,0 +1,12 @@
+{
+  "type": "process",
+  "setting_id": "GP014",
+  "name": "0.20mm Standard @BBL X1E",
+  "from": "system",
+  "instantiation": "true",
+  "inherits": "fdm_process_single_0.20",
+  "compatible_printers": [
+    "Bambu Lab X1E 0.4 nozzle"
+  ],
+  "wall_loops": "3"
+}

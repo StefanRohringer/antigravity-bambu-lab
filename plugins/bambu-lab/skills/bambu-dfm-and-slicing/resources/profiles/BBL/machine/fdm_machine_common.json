@@ -1,0 +1,37 @@
+{
+  "type": "machine",
+  "name": "fdm_machine_common",
+  "from": "system",
+  "instantiation": "false",
+  "gcode_flavor": "marlin",
+  "nozzle_diameter": [
+    "0.4"
+  ],
+  "printable_area": [
+    "0x0",
+    "200x0",
+    "200x200",
+    "0x200"
+  ],
+  "printable_height": "200",
+  "bed_exclude_area": [],
+  "default_bed_type": "Textured PEI Plate",
+  "machine_max_acceleration_x": [
+    "20000",
+    "20000"
+  ],
+  "machine_max_acceleration_y": [
+    "20000",
+    "20000"
+  ],
+  "machine_max_speed_x": [
+    "500",
+    "200"
+  ],
+  "machine_max_speed_y": [
+    "500",
+    "200"
+  ],
+  "machine_start_gcode": "G28 ; generic fallback start",
+  "machine_end_gcode": "M104 S0\nM140 S0\nM84 ; generic fallback end"
+}

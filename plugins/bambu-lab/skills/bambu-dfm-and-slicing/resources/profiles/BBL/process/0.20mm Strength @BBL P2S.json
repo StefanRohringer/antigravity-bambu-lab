@@ -1,0 +1,16 @@
+{
+  "type": "process",
+  "setting_id": "GP157",
+  "name": "0.20mm Strength @BBL P2S",
+  "from": "system",
+  "instantiation": "true",
+  "inherits": "fdm_process_single_0.20",
+  "compatible_printers": [
+    "Bambu Lab P2S 0.4 nozzle"
+  ],
+  "wall_loops": "5",
+  "top_shell_layers": "6",
+  "bottom_shell_layers": "5",
+  "sparse_infill_density": "38%",
+  "sparse_infill_pattern": "gyroid"
+}

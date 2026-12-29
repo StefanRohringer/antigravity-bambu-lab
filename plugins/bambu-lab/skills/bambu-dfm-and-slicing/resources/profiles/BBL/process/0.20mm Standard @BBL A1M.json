@@ -1,0 +1,12 @@
+{
+  "type": "process",
+  "setting_id": "GP054",
+  "name": "0.20mm Standard @BBL A1M",
+  "from": "system",
+  "instantiation": "true",
+  "inherits": "fdm_process_single_0.20",
+  "compatible_printers": [
+    "Bambu Lab A1 mini 0.4 nozzle"
+  ],
+  "wall_loops": "3"
+}

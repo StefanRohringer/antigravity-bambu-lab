@@ -1,0 +1,32 @@
+{
+  "type": "machine",
+  "name": "Bambu Lab H2D 0.4 nozzle",
+  "from": "system",
+  "instantiation": "true",
+  "inherits": "fdm_bbl_3dp_001_common",
+  "include": [
+    "Bambu Lab H2 0.4 nozzle template machine_start_gcode",
+    "Bambu Lab H2 0.4 nozzle template machine_end_gcode",
+    "Bambu Lab P2S 0.4 nozzle template layer_change_gcode",
+    "Bambu Lab H2 0.4 nozzle template change_filament_gcode"
+  ],
+  "printer_model": "Bambu Lab H2D",
+  "printer_model_id": "O1D",
+  "nozzle_diameter": [
+    "0.4"
+  ],
+  "printable_area": [
+    "0x0",
+    "350x0",
+    "350x320",
+    "0x320"
+  ],
+  "printable_height": "325",
+  "bed_exclude_area": [],
+  "printer_variant": "0.4",
+  "printer_extruder_variant": [
+    "Direct Drive Standard",
+    "Direct Drive High Flow",
+    "Direct Drive E3D High Flow"
+  ]
+}
