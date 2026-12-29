@@ -10,11 +10,6 @@ from typing import Any
 
 def _resolve_runtime_version() -> str:
     plugin_root = Path(__file__).resolve().parents[2]
-    ver_file = plugin_root / "VERSION"
-    if ver_file.is_file():
-        txt = ver_file.read_text(encoding="utf-8").strip()
-        if txt:
-            return txt
     manifest = plugin_root / "plugin.json"
     if manifest.is_file():
         try:
@@ -23,7 +18,7 @@ def _resolve_runtime_version() -> str:
                 return ver.strip()
         except Exception:
             pass
-    return "1.1.0"
+    return "1.2.0"
 
 
 __version__: str = _resolve_runtime_version()

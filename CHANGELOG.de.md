@@ -6,6 +6,16 @@ Alle wesentlichen Änderungen an **Antigravity Bambu Lab 3D Print Studio (`bambu
 
 ---
 
+## [1.2.0] - 2026-12-29
+
+### Geändert
+- **Radikal entschlackter Plugin-Ordner (`~83 %` weniger Text-/Metadaten & `~78 %` kleinerer Always-on-Kontext)**:
+  - Die `28 KB` große In-Plugin-`README.md` wurde auf eine übersichtliche `~2,4 KB` **Overview-Karte** für die Antigravity App reduziert; die ausführlichen Handbücher mit allen 12 Beispiel-Prompts liegen jetzt sauber im Repository unter [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) und [`docs/USER_GUIDE.de.md`](docs/USER_GUIDE.de.md).
+  - [`plugins/bambu-lab/rules/AGENTS.md`](plugins/bambu-lab/rules/AGENTS.md) von `10,9 KB` auf kompakte `~2,3 KB` gekürzt (`~78 %` weniger Kontext-Tokens in jedem Chat bei 100 % Erhalt aller Sicherheits- und Freigaberegeln).
+  - Überflüssige Dateien im installierten Plugin-Root (`README.de.md`, `THIRD_PARTY_NOTICES.md`, `VERSION`, Root-`requirements.txt`), doppelte Agent-/Rule-Einträge sowie der `25 KB` Repo-Validator ([`scripts/validate_plugin.py`](scripts/validate_plugin.py)) wurden aus `~/.gemini/config/plugins/bambu-lab` entfernt.
+
+---
+
 ## [1.1.0] - 2026-12-29
 
 ### Hinzugefügt

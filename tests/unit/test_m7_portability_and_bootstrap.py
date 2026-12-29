@@ -119,15 +119,17 @@ def test_m7_zero_hardcoded_devbox_paths_and_standalone_package_files() -> None:
 
     plugin_readme = PLUGIN_ROOT / "README.md"
     root_readme = WORKSPACE_ROOT / "README.md"
-    reqs_file = PLUGIN_ROOT / "requirements.txt"
+    reqs_file = PLUGIN_ROOT / "scripts" / "requirements.txt"
     license_file = PLUGIN_ROOT / "LICENSE"
     rules_md = PLUGIN_ROOT / "rules" / "AGENTS.md"
 
-    assert plugin_readme.is_file() and plugin_readme.stat().st_size > 1500
+    assert plugin_readme.is_file() and 1500 < plugin_readme.stat().st_size < 5000
     assert root_readme.is_file() and root_readme.stat().st_size > 800
+    assert (WORKSPACE_ROOT / "docs" / "USER_GUIDE.md").is_file()
+    assert (WORKSPACE_ROOT / "docs" / "USER_GUIDE.de.md").is_file()
     assert reqs_file.is_file()
     assert license_file.is_file()
-    assert rules_md.is_file() and rules_md.stat().st_size < 24000
+    assert rules_md.is_file() and rules_md.stat().st_size < 4000
 
     p_readme_txt = plugin_readme.read_text(encoding="utf-8")
     assert "--bootstrap" in p_readme_txt
@@ -680,7 +682,7 @@ def test_m7_bare_stdlib_cold_start_and_same_session_live_mcp_stdio_venv_delegati
 
         init_resp = _rpc(1, "initialize", {"protocolVersion": "2025-03-26", "capabilities": {}})
         expected_manifest_ver = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))["version"]
-        assert expected_manifest_ver == "1.1.0"
+        assert expected_manifest_ver == "1.2.0"
         assert init_resp["result"]["serverInfo"]["version"] == expected_manifest_ver
 
         tools_resp = _rpc(2, "tools/list")

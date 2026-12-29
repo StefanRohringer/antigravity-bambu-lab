@@ -7,6 +7,16 @@ This project adheres to **[Semantic Versioning 2.0.0](https://semver.org/)** (`M
 
 ---
 
+## [1.2.0] - 2026-12-29
+
+### Changed
+- **Lean Installed Plugin Footprint (`~83%` Smaller Markdown/Metadata & `~78%` Smaller Always-On Rule Context)**:
+  - Replaced the 314-line (`28 KB`) in-plugin `README.md` with a concise 35-line (`~2.4 KB`) Marketplace Overview Card tailored for Antigravity's **Plugins → Installed → Overview** panel, moving the complete 12-prompt manuals to [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) and [`docs/USER_GUIDE.de.md`](docs/USER_GUIDE.de.md).
+  - Slimmed always-on [`plugins/bambu-lab/rules/AGENTS.md`](plugins/bambu-lab/rules/AGENTS.md) from `10.9 KB` down to `~2.3 KB` (`~78%` fewer always-on context tokens per chat) while preserving every credential, `${PLUGIN_DATA}`, and 3-stage human approval guardrail.
+  - Removed non-standard root clutter (`README.de.md`, `THIRD_PARTY_NOTICES.md`, `VERSION`, root `requirements.txt`), redundant second agent/glob rule, and moved [`scripts/validate_plugin.py`](scripts/validate_plugin.py) (`25 KB`) out of the installed plugin directory to the repository root `scripts/` folder (now enforcing strict root-directory hygiene against unrecognized files).
+
+---
+
 ## [1.1.0] - 2026-12-29
 
 ### Added

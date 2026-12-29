@@ -1,9 +1,9 @@
 # Bambu Lab 3D Print Studio — Natives Antigravity Plugin (`bambu-lab`)
 
-**Version `1.1.0`** · **Lizenz: [MIT](./LICENSE)** · **Autor: Stefan Rohringer** · **Plattform: Linux & macOS**  
-**Sprache:** **[🇬🇧 English](./README.md)** | **🇩🇪 Deutsch**
+**Version `1.2.0`** · **Lizenz: [MIT](../LICENSE)** · **Autor: Stefan Rohringer** · **Plattform: Linux & macOS**  
+**Sprache:** **[🇬🇧 English](./USER_GUIDE.md)** | **🇩🇪 Deutsch**
 
-`bambu-lab` (`v1.1.0`) ist ein eigenständiges All-in-One-Hardware-Plugin für **Google Antigravity** (App, CLI & IDE unter Linux & macOS). Du beschreibst per Text im Chat einfach deine Idee — das Plugin erstellt das 3D-Modell (parametrisches CAD oder Blender), prüft Geometrie und Überhänge, slicet vollautomatisch (inklusive Stützen, Brim, Infill und Druckprofilen) in eine forensisch geprüfte `.gcode.3mf`, zeigt dir die interaktive 3D-G-Code-Schichtvorschau (`EN / DE`) sowie ein Live-WLAN-Kamerabild im Chat und **sendet den Druck nach zwingender mehrstufiger menschlicher Freigabe direkt über dein WLAN an deinen Bambu Lab 3D-Drucker**.
+`bambu-lab` (`v1.2.0`) ist ein eigenständiges All-in-One-Hardware-Plugin für **Google Antigravity** (App, CLI & IDE unter Linux & macOS). Du beschreibst per Text im Chat einfach deine Idee — das Plugin erstellt das 3D-Modell (parametrisches CAD oder Blender), prüft Geometrie und Überhänge, slicet vollautomatisch (inklusive Stützen, Brim, Infill und Druckprofilen) in eine forensisch geprüfte `.gcode.3mf`, zeigt dir die interaktive 3D-G-Code-Schichtvorschau (`EN / DE`) sowie ein Live-WLAN-Kamerabild im Chat und **sendet den Druck nach zwingender mehrstufiger menschlicher Freigabe direkt über dein WLAN an deinen Bambu Lab 3D-Drucker**.
 
 > [!CAUTION]
 > **Zwingende Menschliche Freigabe (Human-in-the-Loop Hardware-Sicherheit):**
@@ -37,11 +37,11 @@ flowchart LR
 
 | Schutz- & Freigabestufe | Was du grafisch in der Antigravity App siehst & bestätigst | Durchgesetzt durch |
 | :--- | :--- | :--- |
-| **Vorbereitung: Plugin- & Secret-Hoheit** | **Du** aktivierst das Plugin in der Antigravity App (*Settings → Plugins*) und trägst deinen 8-stelligen **LAN Access Code** einmalig in der maskierten `<credential-card kind="raw_secret">` ein (`0600` Fernet-verschlüsselt in `${PLUGIN_DATA}/secrets/`, niemals im Klartext). | [`plugin.json`](./plugin.json), [`rules/AGENTS.md`](./rules/AGENTS.md), [`secret_store.py`](./scripts/bambu_runtime/secret_store.py) |
-| **Freigabe 1: Grafisches 3D-Design-Gate (VOR dem Slicen)** | Nach dem Konstruieren in CAD (`build123d` / `OpenSCAD` / `FreeCAD`) oder `Blender` stoppt der Agent und zeigt dir den **interaktiven 3D-Viewer (`STUFE 1 · 3D-DESIGN-FREIGABE`, live umschaltbar `EN / DE`)** zum Drehen/Zoomen (inkl. roter `>45°`-Überhang-Anzeige und `Stützen / Brim`-Empfehlung) sowie das 6-Ansichten-QA-Blatt. Erst nach deiner Design-Freigabe wird geslict! | [`rules/AGENTS.md`](./rules/AGENTS.md) §3, [`plate_viewer.py`](./scripts/bambu_runtime/ui_templates/plate_viewer.py) |
-| **Freigabe 2: Grafisches Slicer-, Stützen- & Safety-Gate (VOR dem Druck)** | Nach dem Slicen stoppt der Agent erneut und zeigt den **Bambu-Studio-farbigen 3D-G-Code-Layer-Viewer (`STUFE 2 · GESLICTE PLATTE` mit Wänden, grünen Stützen, türkisem Brim, rotem Infill & `Schicht 1..N`-Regler)** sowie das **Safety-Cockpit (`STUFE 2 · SLICER- & SICHERHEITS-FREIGABE`, `EN / DE`)**: **Stützen (`EIN/AUS`)**, **Brim (`EIN/AUS`)**, **Profil**, **Maße**, **Filament/AMS-Slot**, **Temperaturen**, **Gewicht & Druckzeit**, **Platten-Thumbnail** und **Live-Kamerabild**. | [`rules/AGENTS.md`](./rules/AGENTS.md) §5, [`safety_card.py`](./scripts/bambu_runtime/ui_templates/safety_card.py) |
-| **Freigabe 3: Unumgehbarer App-Dialog (`force_ask`)** | Erst nach deiner ausdrücklichen Freigabe von Stufe 2 ruft der Agent `bambu_start_print(..., human_confirmed=True)` auf. Der Root-`PreToolUse`-Hook prüft kryptografisch `${PLUGIN_DATA}/receipts/<slice_sha256>.json` + `.gcode.3mf`: **manipuliert / ungeprüft → `deny`**; **gültig → `force_ask` (nativer Erlauben/Ablehnen-Systemdialog in der Antigravity App — selbst im Auto-/Turbo-Modus!)**. | [`hooks.json`](./hooks.json), [`pre_print_safety_hook.py`](./scripts/pre_print_safety_hook.py) |
-| **Not-Stopp jederzeit sofort (`allow`)** | Sicherheits- und Lichtbefehle ohne Heiz-/Bewegungsrisiko (`stop`, `pause`, `light_on`, `light_off`) werden sofort ohne Rückfrage-Verzögerung ausgeführt. | [`pre_print_safety_hook.py`](./scripts/pre_print_safety_hook.py) |
+| **Vorbereitung: Plugin- & Secret-Hoheit** | **Du** aktivierst das Plugin in der Antigravity App (*Settings → Plugins*) und trägst deinen 8-stelligen **LAN Access Code** einmalig in der maskierten `<credential-card kind="raw_secret">` ein (`0600` Fernet-verschlüsselt in `${PLUGIN_DATA}/secrets/`, niemals im Klartext). | [`plugin.json`](../plugins/bambu-lab/plugin.json), [`rules/AGENTS.md`](../plugins/bambu-lab/rules/AGENTS.md), [`secret_store.py`](../plugins/bambu-lab/scripts/bambu_runtime/secret_store.py) |
+| **Freigabe 1: Grafisches 3D-Design-Gate (VOR dem Slicen)** | Nach dem Konstruieren in CAD (`build123d` / `OpenSCAD` / `FreeCAD`) oder `Blender` stoppt der Agent und zeigt dir den **interaktiven 3D-Viewer (`STUFE 1 · 3D-DESIGN-FREIGABE`, live umschaltbar `EN / DE`)** zum Drehen/Zoomen (inkl. roter `>45°`-Überhang-Anzeige und `Stützen / Brim`-Empfehlung) sowie das 6-Ansichten-QA-Blatt. Erst nach deiner Design-Freigabe wird geslict! | [`rules/AGENTS.md`](../plugins/bambu-lab/rules/AGENTS.md) §3, [`plate_viewer.py`](../plugins/bambu-lab/scripts/bambu_runtime/ui_templates/plate_viewer.py) |
+| **Freigabe 2: Grafisches Slicer-, Stützen- & Safety-Gate (VOR dem Druck)** | Nach dem Slicen stoppt der Agent erneut und zeigt den **Bambu-Studio-farbigen 3D-G-Code-Layer-Viewer (`STUFE 2 · GESLICTE PLATTE` mit Wänden, grünen Stützen, türkisem Brim, rotem Infill & `Schicht 1..N`-Regler)** sowie das **Safety-Cockpit (`STUFE 2 · SLICER- & SICHERHEITS-FREIGABE`, `EN / DE`)**: **Stützen (`EIN/AUS`)**, **Brim (`EIN/AUS`)**, **Profil**, **Maße**, **Filament/AMS-Slot**, **Temperaturen**, **Gewicht & Druckzeit**, **Platten-Thumbnail** und **Live-Kamerabild**. | [`rules/AGENTS.md`](../plugins/bambu-lab/rules/AGENTS.md) §5, [`safety_card.py`](../plugins/bambu-lab/scripts/bambu_runtime/ui_templates/safety_card.py) |
+| **Freigabe 3: Unumgehbarer App-Dialog (`force_ask`)** | Erst nach deiner ausdrücklichen Freigabe von Stufe 2 ruft der Agent `bambu_start_print(..., human_confirmed=True)` auf. Der Root-`PreToolUse`-Hook prüft kryptografisch `${PLUGIN_DATA}/receipts/<slice_sha256>.json` + `.gcode.3mf`: **manipuliert / ungeprüft → `deny`**; **gültig → `force_ask` (nativer Erlauben/Ablehnen-Systemdialog in der Antigravity App — selbst im Auto-/Turbo-Modus!)**. | [`hooks.json`](../plugins/bambu-lab/hooks.json), [`pre_print_safety_hook.py`](../plugins/bambu-lab/scripts/pre_print_safety_hook.py) |
+| **Not-Stopp jederzeit sofort (`allow`)** | Sicherheits- und Lichtbefehle ohne Heiz-/Bewegungsrisiko (`stop`, `pause`, `light_on`, `light_off`) werden sofort ohne Rückfrage-Verzögerung ausgeführt. | [`pre_print_safety_hook.py`](../plugins/bambu-lab/scripts/pre_print_safety_hook.py) |
 
 ---
 
@@ -69,12 +69,12 @@ bash plugins/bambu-lab/scripts/install_global.sh --verify
 bash plugins/bambu-lab/scripts/install_global.sh --bootstrap --verify
 ```
 
-Unterstützte Installer-Flags: `--target-dir <ordner>`, `--data-dir <ordner>`, `--bootstrap` / `--bootstrap-venv`, `--verify` (inkl. striktem `v1`-Schema-Validator [`scripts/validate_plugin.py`](./scripts/validate_plugin.py)), `--dry-run`, `-V` / `--version` (`bambu-lab 1.1.0`).
+Unterstützte Installer-Flags: `--target-dir <ordner>`, `--data-dir <ordner>`, `--bootstrap` / `--bootstrap-venv`, `--verify` (inkl. striktem `v1`-Schema-Validator [`scripts/validate_plugin.py`](../scripts/validate_plugin.py)), `--dry-run`, `-V` / `--version` (`bambu-lab 1.2.0`).
 
 ### Schritt 2 — Plugin in der Antigravity App oder CLI nutzen
 
 1. Öffne **Settings → General → Interface Layout** und wähle **Software Engineering**.
-2. Öffne **Plugins → Installed → Bambu Lab 3D Print Studio** (`bambu-lab` `v1.1.0`) — dort sind alle 5 Reiter vollständig ausgestattet:
+2. Öffne **Plugins → Installed → Bambu Lab 3D Print Studio** (`bambu-lab` `v1.2.0`) — dort sind alle 5 Reiter vollständig ausgestattet:
    - **Overview**: 3 anklickbare Starter-Prompt-Chips und Handbuch.
    - **Skills**: `/bambu-design-to-print`, `/bambu-dfm-and-slicing` und `/bambu-printer-connect` (automatisch aus natürlicher Sprache oder direkt per `/<skill-name>`).
    - **MCP**: `bambu-lab_bambu` (`14` Tools + `2` interaktive `EN / DE` SEP-1865 UI-Ressourcen).
@@ -255,5 +255,5 @@ rm -rf ~/.local/share/antigravity-bambu-lab
 
 ### Lizenz & Open-Source-Hinweise
 
-Veröffentlicht als Open Source unter der **[MIT License](./LICENSE)** — **Copyright (c) 2026 Stefan Rohringer**.  
-Drittanbieter-Lizenzen, AGPL-3.0-Prozessgrenzen (Bambu Studio / OrcaSlicer) und Markenhinweise sind in [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md) dokumentiert.
+Veröffentlicht als Open Source unter der **[MIT License](../LICENSE)** — **Copyright (c) 2026 Stefan Rohringer**.  
+Drittanbieter-Lizenzen, AGPL-3.0-Prozessgrenzen (Bambu Studio / OrcaSlicer) und Markenhinweise sind in [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) dokumentiert.

@@ -44,9 +44,9 @@ def test_plugin_json_schema_and_required_fields() -> None:
     assert manifest["name"] == "bambu-lab"
     assert isinstance(manifest["displayName"], str) and "Bambu" in manifest["displayName"]
     assert re.fullmatch(r"\d+\.\d+\.\d+", manifest["version"])
-    assert manifest["version"] == "1.1.0"
+    assert manifest["version"] == "1.2.0"
     assert (WORKSPACE_ROOT / "VERSION").read_text(encoding="utf-8").strip() == manifest["version"]
-    assert (PLUGIN_ROOT / "VERSION").read_text(encoding="utf-8").strip() == manifest["version"]
+    assert not (PLUGIN_ROOT / "VERSION").exists(), "plugin.json is the sole version file inside plugin root"
     assert f'version = "{manifest["version"]}"' in (WORKSPACE_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert "category" not in manifest, "Root plugin.json schema sets additionalProperties: false"
     assert manifest["extensions"]["com.google.antigravity"]["category"] == "hardware"
@@ -186,7 +186,7 @@ def test_logo_svg_is_valid_self_contained_vector_xml() -> None:
 def test_rules_agents_md_budget_and_safety_directives() -> None:
     assert RULES_MD.is_file()
     raw_bytes = RULES_MD.read_bytes()
-    assert 2000 <= len(raw_bytes) < 24000, f"rules/AGENTS.md size {len(raw_bytes)} must stay under 24,000-byte cap"
+    assert 1800 <= len(raw_bytes) < 4000, f"rules/AGENTS.md size {len(raw_bytes)} must stay compact (<4 KB always-on budget)"
 
     text = raw_bytes.decode("utf-8")
     required_phrases = [
@@ -208,32 +208,23 @@ def test_rules_agents_md_budget_and_safety_directives() -> None:
         assert phrase in text, f"Expected mandatory rule directive {phrase!r} in rules/AGENTS.md"
 
 
-def test_bundled_agents_and_glob_rule_follow_antigravity_spec() -> None:
+def test_bundled_agent_and_slim_root_layout_follow_antigravity_spec() -> None:
     engineer_md = PLUGIN_ROOT / "agents" / "bambu-print-engineer.md"
-    auditor_md = PLUGIN_ROOT / "agents" / "bambu-safety-auditor.md"
-    glob_rule_md = PLUGIN_ROOT / "rules" / "bambu-3d-files.md"
-
-    for agent_path, expected_name, expect_main in (
-        (engineer_md, "bambu-print-engineer", "mainAgent: true"),
-        (auditor_md, "bambu-safety-auditor", "mainAgent: false"),
-    ):
-        assert agent_path.is_file()
-        txt = agent_path.read_text(encoding="utf-8")
-        assert txt.startswith("---\n")
-        assert f"name: {expected_name}" in txt
-        assert expect_main in txt
-        assert "subagent: true" in txt
-        assert "commandExecutionPolicy: sandbox" in txt
-
-    assert glob_rule_md.is_file()
-    rule_txt = glob_rule_md.read_text(encoding="utf-8")
-    assert "trigger: glob" in rule_txt
-    assert 'globs: "**/*.scad, **/*.step, **/*.stp, **/*.stl, **/*.3mf, **/*.obj, **/*.blend, **/*.FCStd"' in rule_txt
+    assert engineer_md.is_file()
+    txt = engineer_md.read_text(encoding="utf-8")
+    assert txt.startswith("---\n")
+    assert "name: bambu-print-engineer" in txt
+    assert "mainAgent: true" in txt
+    assert "subagent: true" in txt
+    assert "commandExecutionPolicy: sandbox" in txt
+    assert list((PLUGIN_ROOT / "agents").glob("*.md")) == [engineer_md]
+    assert list((PLUGIN_ROOT / "rules").glob("*.md")) == [RULES_MD]
 
 
-def test_validate_plugin_strict_passes_and_rejects_schema_violations(tmp_path: Path) -> None:
-    validator = PLUGIN_ROOT / "scripts" / "validate_plugin.py"
+def test_validate_plugin_strict_passes_and_rejects_schema_or_root_clutter(tmp_path: Path) -> None:
+    validator = WORKSPACE_ROOT / "scripts" / "validate_plugin.py"
     assert validator.is_file() and os.access(validator, os.X_OK)
+    assert not (PLUGIN_ROOT / "scripts" / "validate_plugin.py").exists()
 
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
     ok_proc = subprocess.run(
@@ -249,13 +240,14 @@ def test_validate_plugin_strict_passes_and_rejects_schema_violations(tmp_path: P
     assert report["strict_valid"] is True
     assert report["counts"] == {"error": 0, "warning": 0, "note": 0}
 
-    # Mutated plugin copy with forbidden unknown root key and YAML-array globs fails --strict
+    # Mutated plugin copy with forbidden unknown root key, root clutter file, and YAML-array globs fails --strict
     bad_plugin = tmp_path / "bad_plugin"
     bad_plugin.mkdir()
     bad_manifest = json.loads(PLUGIN_MANIFEST.read_text(encoding="utf-8"))
     bad_manifest["category"] = "hardware"
     (bad_plugin / "plugin.json").write_text(json.dumps(bad_manifest), encoding="utf-8")
     (bad_plugin / "README.md").write_text("# Bad\n", encoding="utf-8")
+    (bad_plugin / "README.de.md").write_text("# Clutter\n", encoding="utf-8")
     (bad_plugin / "rules").mkdir()
     (bad_plugin / "rules" / "bad-glob.md").write_text(
         "---\ntrigger: glob\nglobs:\n  - \"**/*.stl\"\n---\nBody\n",
@@ -275,4 +267,5 @@ def test_validate_plugin_strict_passes_and_rejects_schema_violations(tmp_path: P
     assert bad_report["valid"] is False
     msgs = " ".join(f["message"] for f in bad_report["findings"])
     assert "additionalProperties: false" in msgs
+    assert "official Antigravity plugin root layout" in msgs
     assert "comma-separated string" in msgs

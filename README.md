@@ -1,11 +1,11 @@
 # Antigravity Bambu Lab 3D Print Studio (`bambu-lab`)
 
-**Version `1.1.0`** · **License: [MIT](LICENSE)** · **Author: Stefan Rohringer** · **Platform: Linux & macOS**  
+**Version `1.2.0`** · **License: [MIT](LICENSE)** · **Author: Stefan Rohringer** · **Platform: Linux & macOS**  
 **Language:** **🇬🇧 English** | **[🇩🇪 Deutsch](README.de.md)**
 
-`bambu-lab` (`v1.1.0`) is a standalone native **Antigravity Plugin** (App, CLI & IDE on Linux & macOS) that turns natural-language ideas in chat into precision 3D CAD or Blender models (`build123d`, `CadQuery`, `OpenSCAD`, `FreeCAD`, `Blender`), runs 10-point geometric & 6-panel visual QA, slices automatically with supports/brim/infill into forensically verified `.gcode.3mf` plates (`slice_sha256`), previews interactive 3D G-code toolpaths (`EN / DE`) and live Wi-Fi camera snapshots in chat, and dispatches prints directly to **Bambu Lab 3D printers** (`lan_direct` over home Wi-Fi, `offline_3mf` for Bambu Studio, `local_bridge` for remote sessions, `cloud_readonly`).
+`bambu-lab` (`v1.2.0`) is a lean, standalone native **Antigravity Plugin** (App, CLI & IDE on Linux & macOS) that turns natural-language ideas in chat into precision 3D CAD or Blender models (`build123d`, `CadQuery`, `OpenSCAD`, `FreeCAD`, `Blender`), runs 10-point geometric & 6-panel visual QA, slices automatically with supports/brim/infill into forensically verified `.gcode.3mf` plates (`slice_sha256`), previews interactive 3D G-code toolpaths (`EN / DE`) and live Wi-Fi camera snapshots in chat, and dispatches prints directly to **Bambu Lab 3D printers** (`lan_direct` over home Wi-Fi, `offline_3mf` for Bambu Studio, `local_bridge` for remote sessions, `cloud_readonly`).
 
-- **Full Plugin User Manual (12 Copy-Paste Example Prompts):** **[`plugins/bambu-lab/README.md`](plugins/bambu-lab/README.md)** ([Deutsch](plugins/bambu-lab/README.de.md))
+- **Full User Manual & 12 Copy-Paste Example Prompts:** **[`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)** ([Deutsch](docs/USER_GUIDE.de.md))
 - **Release History & Versioning:** **[`CHANGELOG.md`](CHANGELOG.md)** ([Deutsch](CHANGELOG.de.md)) · **[`VERSION`](VERSION)**
 - **Security & Contributing:** **[`SECURITY.md`](SECURITY.md)** ([Deutsch](SECURITY.de.md)) · **[`CONTRIBUTING.md`](CONTRIBUTING.md)** ([Deutsch](CONTRIBUTING.de.md))
 
@@ -21,35 +21,28 @@
 
 ---
 
-## 60-Second Quickstart (Antigravity App, CLI & IDE — Linux & macOS)
+## 60-Second Quickstart (Linux & macOS)
 
-1. **Validate & install the plugin (`agy plugin` CLI or standalone installer)**:
+1. **Install into your Antigravity Desktop App (`~/.gemini/config/plugins/bambu-lab`)**:
    ```bash
-   # Option A — Official Antigravity CLI (validates strict v1 schema, installs plugin & registers bundled agents):
-   agy plugin validate --strict ./plugins/bambu-lab
-   agy plugin install ./plugins/bambu-lab
-   agy plugin list
-   agy agents
-
-   # Option B — Standalone installer (copies to ~/.gemini/config/plugins/bambu-lab + optional Python CAD/3D venv bootstrap):
    bash plugins/bambu-lab/scripts/install_global.sh --bootstrap --verify
    ```
-2. **Enable in Antigravity App & pair your Bambu Lab printer over Wi-Fi**:
-   - Open **Settings → General → Interface Layout → Software Engineering** → under **Plugins → Installed**, open **`Bambu Lab 3D Print Studio`** (`bambu-lab` `v1.1.0`) — populating all 5 detail tabs (**Overview**, **Skills**, **MCP**, **Agents**, and **Rules**). You can click one of the 3 starter prompt chips directly, invoke `/bambu-design-to-print`, select the **`bambu-print-engineer`** session agent (`agy --agent bambu-print-engineer`), or simply describe your 3D idea in chat.
+   *(Optional — if you also have `antigravity-cli` installed, you can validate and install via `agy plugin validate --strict ./plugins/bambu-lab && agy plugin install ./plugins/bambu-lab`.)*
+2. **Open in Antigravity App & pair your Bambu Lab printer over Wi-Fi**:
+   - Open **Settings → General → Interface Layout → Software Engineering** → **Plugins → Installed → Bambu Lab 3D Print Studio (`1.2.0`)**.
    - For direct wireless printing & live camera over home Wi-Fi *(no Ethernet cable needed — Bambu's "LAN Only" runs over Wi-Fi!)*:
      - **Bambu Lab P2S / H2 / X1:** **Gear (`Settings`) → `LAN Only` → `LAN Only Mode`: ON** (+ **`LAN Mode Liveview`: ON**) → **`Developer Mode`: ON**.
      - **A1 / A1 Mini:** **`Settings` → Page 3 → `LAN Only Mode`: ON → `Developer Mode`: ON** · **P1S / P1P:** **`Settings` → `WLAN` → `LAN Only Mode`: ON → `Developer Mode`: ON**.
-   - **Protected 8-Character LAN Access Code & Anytime Rotation:** Never type your Access Code in chat text — enter it in the masked `<credential-card kind="raw_secret" env-var="BAMBU_LAN_ACCESS_CODE">` prompt (`0600` Fernet-encrypted locally in `~/.local/share/antigravity-bambu-lab/secrets/`). You can regenerate the code on the Bambu touchscreen anytime; the plugin hot-rotates or resets via `rotate_access_code=True` without losing your IP or printer settings.
-   - Or keep `offline_3mf` mode (zero touchscreen changes) to export verified `.gcode.3mf` plates to `druckdateien/` for 1-click opening in **Bambu Studio**.
+   - **Protected 8-Character LAN Access Code & Anytime Rotation:** Enter your Access Code only in the masked `<credential-card kind="raw_secret" env-var="BAMBU_LAN_ACCESS_CODE">` prompt (`0600` Fernet-encrypted locally in `~/.local/share/antigravity-bambu-lab/secrets/`). Regenerate the code on the Bambu touchscreen anytime; the plugin hot-rotates or resets via `rotate_access_code=True` without losing your IP or printer settings.
 
 ---
 
-## Quickstart Example Prompts (All 12 in [`plugins/bambu-lab/README.md`](plugins/bambu-lab/README.md))
+## Quickstart Example Prompts (All 12 in [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md))
 
 - **Discover & Pair Wi-Fi Printer:** *"Find my Bambu Lab printer on Wi-Fi, inspect Developer Mode readiness, AMS filament slots, and temperatures, and pair it securely!"*
 - **CAD Idea → Slicer (with Supports) → Approval:** *"Design a wall-mounted studio headphone hanger (48 mm headband width, two 4.5 mm countersunk holes), auto-enable supports for overhangs, show me the 3D preview and Safety Card, and wait for my approval before printing."*
 - **Live Wi-Fi Camera in Chat:** *"Turn on the chamber light, show me a live camera snapshot of the build plate in chat, and report current layer, remaining time, and temperatures."*
-- **Fast < 10-Min TPU Flex Test:** *"Create a tiny flexible TPU cable ring (< 10 min), slice it with `flexible_tpu` on the external spool (not AMS!), and show me the preview and duration for approval."*
+- **Fast < 10-Min TPU Gasket / Flex Test:** *"Design a small TPU flat gasket (24 mm OD, 16 mm ID, 2.4 mm thick), stop at Stage 1 for my 3D design approval, then slice with `flexible_tpu` on the external spool (not AMS)."*
 
 ---
 
@@ -57,47 +50,31 @@
 
 ```text
 .
-├── VERSION                             # Canonical Semantic Version (1.1.0)
+├── VERSION                             # Canonical Semantic Version (1.2.0)
+├── docs/
+│   ├── USER_GUIDE.md                   # Complete English user manual & 12 prompts
+│   └── USER_GUIDE.de.md                # Complete German user manual & 12 prompts
+├── scripts/
+│   └── validate_plugin.py              # Strict offline Antigravity v1 schema validator
 ├── CHANGELOG.md / CHANGELOG.de.md      # Release history (English / Deutsch)
 ├── CONTRIBUTING.md / CONTRIBUTING.de.md# Developer & release guide (English / Deutsch)
 ├── SECURITY.md / SECURITY.de.md        # Hardware & credential security policy (English / Deutsch)
-├── LICENSE                             # Open-Source MIT License (Stefan Rohringer)
-├── THIRD_PARTY_NOTICES.md              # Dependency SPDX notices & AGPL-3.0 CLI boundary
-├── README.md / README.de.md            # Root documentation (English / Deutsch)
-├── .agents/
-│   └── plugins.json                    # Workspace auto-discovery manifest
+├── LICENSE / THIRD_PARTY_NOTICES.md    # MIT License (Stefan Rohringer) & SPDX notices
+├── .agents/plugins.json                # Workspace auto-discovery manifest
 ├── plugins/
-│   └── bambu-lab/                      # Standalone redistributable plugin (${PLUGIN_ROOT})
-│       ├── VERSION                     # Plugin Semantic Version (1.1.0)
-│       ├── plugin.json                 # Strict Antigravity v1 manifest (MIT, v1.1.0)
+│   └── bambu-lab/                      # Lean redistributable plugin (${PLUGIN_ROOT})
+│       ├── plugin.json                 # Strict Antigravity v1 manifest (MIT, v1.2.0)
+│       ├── README.md                   # Concise Marketplace Overview Card (~2.4 KB)
+│       ├── LICENSE                     # MIT License (Stefan Rohringer)
 │       ├── mcp_config.json             # Zero-bytecode MCP stdio launcher (bambu-lab_bambu)
 │       ├── hooks.json                  # Relative-path PreToolUse hardware safety hook
-│       ├── README.md / README.de.md    # Complete user manual & 12 prompts (English / Deutsch)
-│       ├── THIRD_PARTY_NOTICES.md      # Packaged third-party notices
-│       ├── requirements.txt            # Pinned CAD/OCCT/mesh/slicer/MCP dependencies
-│       ├── LICENSE                     # MIT License (Stefan Rohringer)
 │       ├── assets/logo.svg             # 128x128 square SVG icon (~10% transparent padding)
-│       ├── agents/
-│       │   ├── bambu-print-engineer.md # Primary/subagent 3D CAD & Bambu slicer engineer
-│       │   └── bambu-safety-auditor.md # Read-only printability & 3MF forensic subagent
-│       ├── rules/
-│       │   ├── AGENTS.md               # Always-on hardware safety & 3-gate approval rules
-│       │   └── bambu-3d-files.md       # Glob rule (*.scad, *.step, *.stl, *.3mf, *.blend)
-│       ├── scripts/
-│       │   ├── validate_plugin.py      # Offline strict v1 schema & checklist validator (0755)
-│       │   ├── install_global.sh       # Linux/macOS installer (--bootstrap, --verify, --version)
-│       │   ├── pre_print_safety_hook.py# Pure-stdlib PreToolUse hook (deny / force_ask / allow)
-│       │   ├── bambu_mcp_server.py     # Pure-stdlib cold-start MCP stdio + --cli server (14 tools)
-│       │   └── bambu_runtime/          # CAD, visual QA, profile flattener, forensics, transports, EN/DE UI
-│       └── skills/
-│           ├── bambu-design-to-print/  # Idea -> CAD/Blender -> QA -> Slice -> Approval -> Print
-│           ├── bambu-dfm-and-slicing/  # 56 clean-room profiles + runtime local Bambu Studio discovery
-│           └── bambu-printer-connect/  # Wi-Fi FTPS/MQTT, code rotation, Air-Gap & bambu_local_bridge.py
-├── pyproject.toml                      # Workspace metadata (v1.1.0, MIT) & pytest configuration
-└── tests/
-    ├── unit/                           # Unit, strict plugin schema, security & portability tests
-    ├── integration/                    # MCP stdio, SEP-1865 EN/DE UI & installer integration tests
-    └── e2e/                            # 4-tier 204-test opaque-box E2E suite & loopback P2S harness
+│       ├── agents/bambu-print-engineer.md # Focused 3D CAD & Bambu slicer engineer agent
+│       ├── rules/AGENTS.md             # Slim (<2.5 KB) core safety & credential rules
+│       ├── scripts/                    # MCP server, PreToolUse hook, installer & bambu_runtime/
+│       └── skills/                     # 3 on-demand skills (design-to-print, dfm-slicing, connect)
+├── pyproject.toml                      # Workspace metadata (v1.2.0, MIT) & pytest configuration
+└── tests/                              # Unit, integration & 4-tier 204-test E2E suite
 ```
 
 ---
@@ -105,8 +82,8 @@
 ## Running Validation, Tests & Version Checks
 
 ```bash
-# Validate strict Antigravity v1 plugin schema & Marketplace checklist offline
-python3 -B plugins/bambu-lab/scripts/validate_plugin.py --strict plugins/bambu-lab
+# Validate strict Antigravity v1 plugin schema & clean root layout offline
+python3 -B scripts/validate_plugin.py --strict plugins/bambu-lab
 
 # Check CLI & installer versions
 bash plugins/bambu-lab/scripts/install_global.sh --version

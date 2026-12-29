@@ -226,12 +226,16 @@ while [[ $# -gt 0 ]]; do
     -V|--version)
       _sdir="$(resolve_script_source_dir)"
       _psrc="$(cd -P "${_sdir}/.." && pwd -P)"
-      _pver="1.1.0"
-      if [[ -f "${_psrc}/VERSION" ]]; then
-        IFS= read -r _pver < "${_psrc}/VERSION" || true
-        _pver="${_pver//[[:space:]]/}"
+      _pver="1.2.0"
+      if [[ -f "${_psrc}/plugin.json" ]]; then
+        while IFS= read -r _ln || [[ -n "${_ln}" ]]; do
+          if [[ "${_ln}" =~ \"version\"[[:space:]]*:[[:space:]]*\"([^\"]+)\" ]]; then
+            _pver="${BASH_REMATCH[1]}"
+            break
+          fi
+        done < "${_psrc}/plugin.json"
       fi
-      printf 'bambu-lab %s\n' "${_pver:-1.1.0}"
+      printf 'bambu-lab %s\n' "${_pver:-1.2.0}"
       exit 0
       ;;
     -h|--help)
@@ -319,20 +323,16 @@ fi
 
 REQUIRED_ITEMS=(
   "plugin.json"
-  "VERSION"
   "mcp_config.json"
   "hooks.json"
   "README.md"
-  "requirements.txt"
   "LICENSE"
   "assets/logo.svg"
   "agents/bambu-print-engineer.md"
-  "agents/bambu-safety-auditor.md"
   "rules/AGENTS.md"
-  "rules/bambu-3d-files.md"
+  "scripts/requirements.txt"
   "scripts/bambu_mcp_server.py"
   "scripts/pre_print_safety_hook.py"
-  "scripts/validate_plugin.py"
   "skills/bambu-design-to-print/SKILL.md"
   "skills/bambu-design-to-print/references/approval-gates.md"
   "skills/bambu-dfm-and-slicing/SKILL.md"
@@ -349,7 +349,7 @@ done
 
 if [[ "${DRY_RUN}" -eq 1 ]]; then
   echo "[DRY-RUN] Would install bambu-lab plugin from '${PLUGIN_SRC}' -> '${TARGET_CANON}'"
-  echo "[DRY-RUN] Included trees: plugin.json, VERSION, mcp_config.json, hooks.json, README.md, requirements.txt, LICENSE, assets/, agents/, rules/, scripts/, skills/"
+  echo "[DRY-RUN] Included trees: plugin.json, mcp_config.json, hooks.json, README.md, LICENSE, assets/, agents/, rules/, scripts/, skills/"
   echo "[DRY-RUN] Excluded artifacts: .DS_Store, ._*, .git, .secret_store.lock, .store.lock, __pycache__, *.pyc, *.pyo, .pytest_cache, .ruff_cache, .mypy_cache, secrets/, receipts/, work/, druckdateien/, venv/, printers.json, print_history.jsonl"
   if [[ "${BOOTSTRAP_VENV}" -eq 1 ]]; then
     echo "[DRY-RUN] Would bootstrap runtime venv via bambu_setup_environment(install_missing_python_deps=true)${DATA_CANON:+ using --data-dir '${DATA_CANON}'}"
@@ -450,7 +450,6 @@ find "${TARGET_CANON}" \( -name '__pycache__' -o -name '*.pyc' -o -name '*.pyo' 
 chmod 755 \
   "${TARGET_CANON}/scripts/bambu_mcp_server.py" \
   "${TARGET_CANON}/scripts/pre_print_safety_hook.py" \
-  "${TARGET_CANON}/scripts/validate_plugin.py" \
   "${TARGET_CANON}/scripts/install_global.sh" \
   "${TARGET_CANON}/skills/bambu-printer-connect/scripts/bambu_local_bridge.py"
 
@@ -505,7 +504,6 @@ if [[ "${VERIFY_INSTALL}" -eq 1 ]]; then
   for exec_rel in \
     "scripts/bambu_mcp_server.py" \
     "scripts/pre_print_safety_hook.py" \
-    "scripts/validate_plugin.py" \
     "scripts/install_global.sh" \
     "skills/bambu-printer-connect/scripts/bambu_local_bridge.py"; do
     if [[ ! -x "${TARGET_CANON}/${exec_rel}" ]]; then
@@ -514,7 +512,10 @@ if [[ "${VERIFY_INSTALL}" -eq 1 ]]; then
     fi
   done
 
-  PYTHONDONTWRITEBYTECODE=1 "${PYTHON_BIN}" -B "${TARGET_CANON}/scripts/validate_plugin.py" --strict "${TARGET_CANON}"
+  REPO_VALIDATOR="${PLUGIN_SRC}/../../scripts/validate_plugin.py"
+  if [[ -f "${REPO_VALIDATOR}" ]]; then
+    PYTHONDONTWRITEBYTECODE=1 "${PYTHON_BIN}" -B "${REPO_VALIDATOR}" --strict "${TARGET_CANON}"
+  fi
 
   PYTHONDONTWRITEBYTECODE=1 "${PYTHON_BIN}" -B -c '
 import json, os, subprocess, sys
@@ -580,11 +581,6 @@ if require_ready and not cli_doc.get("result", {}).get("ready"):
 expected_ver = json.loads((target / "plugin.json").read_text(encoding="utf-8")).get("version", "")
 if not expected_ver:
     raise SystemExit("Verification failed: plugin.json missing version field")
-ver_file = target / "VERSION"
-if ver_file.is_file():
-    v_txt = ver_file.read_text(encoding="utf-8").strip()
-    if v_txt != expected_ver:
-        raise SystemExit(f"Verification failed: VERSION ({v_txt}) != plugin.json ({expected_ver})")
 stdio_cmd = [py_bin, "-B", str(mcp_script)]
 if data_canon:
     stdio_cmd.extend(["--data-dir", data_canon])
@@ -619,9 +615,13 @@ if br_proc.returncode != 0:
   echo "Verified bambu-lab installation cleanly at: ${TARGET_CANON}"
 fi
 
-INSTALLED_VER="1.1.0"
-if [[ -f "${PLUGIN_SRC}/VERSION" ]]; then
-  IFS= read -r INSTALLED_VER < "${PLUGIN_SRC}/VERSION" || true
-  INSTALLED_VER="${INSTALLED_VER//[[:space:]]/}"
+INSTALLED_VER="1.2.0"
+if [[ -f "${PLUGIN_SRC}/plugin.json" ]]; then
+  while IFS= read -r _ln || [[ -n "${_ln}" ]]; do
+    if [[ "${_ln}" =~ \"version\"[[:space:]]*:[[:space:]]*\"([^\"]+)\" ]]; then
+      INSTALLED_VER="${BASH_REMATCH[1]}"
+      break
+    fi
+  done < "${PLUGIN_SRC}/plugin.json"
 fi
-echo "Installed bambu-lab v${INSTALLED_VER:-1.1.0} plugin cleanly to: ${TARGET_CANON}"
+echo "Installed bambu-lab v${INSTALLED_VER:-1.2.0} plugin cleanly to: ${TARGET_CANON}"

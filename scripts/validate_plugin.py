@@ -155,14 +155,31 @@ def validate_plugin_dir(plugin_dir: Path) -> dict[str, Any]:
         add_finding("error", "plugin.json", "Missing required plugin.json manifest.")
         return _build_report(findings, manifest_rel="plugin.json", plugin_name="", version="")
 
-    # Check shadowed / other-tool root files that Antigravity ignores in native plugins
-    for ignored_rel in (".mcp.json", "mcp.json", "AGENTS.md", "GEMINI.md", "hooks/hooks.json", "commands"):
-        if (root / ignored_rel).exists():
+    allowed_root_entries = {
+        "plugin.json",
+        ".antigravity-plugin",
+        "README.md",
+        "LICENSE",
+        "mcp_config.json",
+        "hooks.json",
+        "auth.json",
+        "assets",
+        "scripts",
+        "skills",
+        "agents",
+        "rules",
+        "themes",
+        "sidecars",
+    }
+    for entry in sorted(root.iterdir(), key=lambda p: p.name):
+        if entry.name not in allowed_root_entries:
             add_finding(
                 "warning",
-                ignored_rel,
-                f"{ignored_rel} is ignored by native Antigravity plugins; use Antigravity native paths instead.",
+                entry.name,
+                f"{entry.name!r} is not part of the official Antigravity plugin root layout and is ignored by the loader.",
             )
+    if (root / "hooks" / "hooks.json").exists():
+        add_finding("warning", "hooks/hooks.json", "hooks/hooks.json is ignored; place hooks.json at the plugin root.")
 
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -618,7 +635,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "plugin_dir",
         nargs="?",
-        default=str(Path(__file__).resolve().parents[1]),
+        default=str(Path(__file__).resolve().parents[1] / "plugins" / "bambu-lab"),
         help="Path to plugin root directory (defaults to plugins/bambu-lab).",
     )
     parser.add_argument("--strict", action="store_true", help="Fail (exit 1) on warnings as well as errors.")

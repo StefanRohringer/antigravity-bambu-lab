@@ -260,20 +260,13 @@ MCP_APP_MIME_TYPE = "text/html;profile=mcp-app"
 
 
 def _resolve_server_version() -> str:
-    plugin_root = _THIS_DIR.parent
-    ver_path = plugin_root / "VERSION"
-    with contextlib.suppress(Exception):
-        if ver_path.is_file():
-            v_txt = ver_path.read_text(encoding="utf-8").strip()
-            if v_txt:
-                return v_txt
-    manifest_path = plugin_root / "plugin.json"
+    manifest_path = _THIS_DIR.parent / "plugin.json"
     with contextlib.suppress(Exception):
         raw = json.loads(manifest_path.read_text(encoding="utf-8"))
         ver = raw.get("version")
         if isinstance(ver, str) and ver.strip():
             return ver.strip()
-    return "1.1.0"
+    return "1.2.0"
 
 
 SERVER_VERSION: str = _resolve_server_version()
