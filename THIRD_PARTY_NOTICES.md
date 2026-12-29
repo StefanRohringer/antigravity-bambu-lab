@@ -1,6 +1,6 @@
 # Third-Party Open-Source Notices & License Compliance
 
-**Project:** Antigravity Bambu Lab 3D Print Studio (`bambu-lab`)
+**Project:** 3D Print Studio for Bambu Lab (`bambu-lab`)
 **License:** MIT License (`SPDX-License-Identifier: MIT`)
 **Copyright:** Copyright (c) 2026 Stefan Rohringer
 
@@ -54,7 +54,16 @@ The plugin's entrypoints (`bambu_mcp_server.py`, `pre_print_safety_hook.py`, `ba
 
 ---
 
-## 4. Trademark Disclaimer
+## 4. Open-Source Protocol Research Acknowledgements
+
+Clean-room LAN MQTT/FTPS/RTSPS interoperability documentation and permissive protocol references consulted during hardware verification:
+- **OpenBambuAPI** (`Doridian/OpenBambuAPI`, public MQTT/FTPS protocol documentation)
+- **bambu-printer-manager** (`synman/bambu-printer-manager`, `WTFPL`, and `dgonzo27/py-iot-utils`, `MIT` — P2S/H2 external-spool `ams_mapping2` & FTPS root behavior)
+- **ha-bambulab** (`greghesp/ha-bambulab`, `Apache-2.0` — P2S `ftp:///` URL & integer calibration flag findings)
+
+---
+
+## 5. Trademark Disclaimer
 
 *Bambu Lab*, *Bambu Studio*, *Bambu Handy*, *MakerWorld*, *AMS*, *X1*, *X1C*, *X1E*, *P1P*, *P1S*, *P2S*, *A1*, *A1 Mini*, *H2S*, and *H2D* are trademarks or registered trademarks of **Shenzhen Tuozhu Technology Co., Ltd. (Bambu Lab)**.
 This repository is an independent open-source software project created by **Stefan Rohringer** under the MIT License and is **not** affiliated with, sponsored by, or endorsed by Bambu Lab.

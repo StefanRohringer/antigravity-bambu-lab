@@ -679,6 +679,8 @@ def start_verified_print(
                 ams_slot_mapping=options.ams_slot_mapping,
             )
 
+        raw_sdcard = merged_pre.get("sdcard")
+        sdcard_present: bool | None = raw_sdcard if isinstance(raw_sdcard, bool) else None
         remote_name = sanitize_remote_3mf_filename(Path(receipt.gcode_3mf_path).name)
         upload_info = upload_gcode_3mf_via_ftps(
             host=host,
@@ -686,6 +688,7 @@ def start_verified_print(
             access_code=cur_code,
             local_gcode_3mf_path=Path(receipt.gcode_3mf_path),
             remote_filename=remote_name,
+            sdcard_present=sdcard_present,
         )
 
         project_cmd = build_project_file_mqtt_command(

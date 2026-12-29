@@ -42,9 +42,10 @@ def test_plugin_json_schema_and_required_fields() -> None:
 
     assert manifest["$schema"] == "https://antigravity.google/schemas/v1/plugin.json"
     assert manifest["name"] == "bambu-lab"
-    assert isinstance(manifest["displayName"], str) and "Bambu" in manifest["displayName"]
+    assert manifest["displayName"] == "3D Print Studio for Bambu Lab"
+    assert not manifest["displayName"].lower().startswith("bambu lab")
     assert re.fullmatch(r"\d+\.\d+\.\d+", manifest["version"])
-    assert manifest["version"] == "1.4.0"
+    assert manifest["version"] == "1.0.0"
     assert (WORKSPACE_ROOT / "VERSION").read_text(encoding="utf-8").strip() == manifest["version"]
     assert not (PLUGIN_ROOT / "VERSION").exists(), "plugin.json is the sole version file inside plugin root"
     assert f'version = "{manifest["version"]}"' in (WORKSPACE_ROOT / "pyproject.toml").read_text(encoding="utf-8")

@@ -1,4 +1,4 @@
-# Privacy Policy — Bambu Lab 3D Print Studio (`bambu-lab`)
+# Privacy Policy — 3D Print Studio for Bambu Lab (`bambu-lab`)
 
 **Language:** **🇬🇧 English** | **[🇩🇪 Deutsch](PRIVACY.de.md)**  
 **Effective Date:** December 29, 2026 · **Author:** Stefan Rohringer · **License:** [MIT](LICENSE)

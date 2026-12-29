@@ -1,4 +1,4 @@
-"""Bambu Lab 3D Print Studio runtime core package (shared models, environment bootstrap, and secret vault)."""
+"""3D Print Studio for Bambu Lab runtime core package (shared models, environment bootstrap, and secret vault)."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ def _resolve_runtime_version() -> str:
                 return ver.strip()
         except Exception:
             pass
-    return "1.4.0"
+    return "1.0.0"
 
 
 __version__: str = _resolve_runtime_version()

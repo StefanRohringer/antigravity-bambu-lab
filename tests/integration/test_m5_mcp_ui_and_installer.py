@@ -175,7 +175,7 @@ def test_m5_skills_frontmatter_and_install_global_sh(tmp_path: Path) -> None:
         assert len(body) > 350
 
     ver_out = run_install_global(["--version"])
-    assert ver_out.returncode == 0 and ver_out.stdout.strip() == "bambu-lab 1.4.0"
+    assert ver_out.returncode == 0 and ver_out.stdout.strip() == "bambu-lab 1.0.0"
 
     bad_flag = run_install_global(["--unknown-flag"])
     assert bad_flag.returncode != 0
@@ -194,7 +194,7 @@ def test_m5_skills_frontmatter_and_install_global_sh(tmp_path: Path) -> None:
 
     assert (install_dir / "plugin.json").is_file()
     assert (install_dir / "hooks.json").is_file()
-    assert json.loads((install_dir / "plugin.json").read_text(encoding="utf-8"))["version"] == "1.4.0"
+    assert json.loads((install_dir / "plugin.json").read_text(encoding="utf-8"))["version"] == "1.0.0"
     assert (install_dir / "README.md").is_file()
     assert not (install_dir / "README.de.md").exists()
     assert not (install_dir / "VERSION").exists()
@@ -212,7 +212,7 @@ def test_m5_skills_frontmatter_and_install_global_sh(tmp_path: Path) -> None:
 
     res = assert_cli_ok(run_cli_tool("bambu_setup_environment", {}, data_dir=ext_data, script_path=installed_mcp))
     assert res["ready"] is True
-    assert res["plugin_version"] == "1.4.0"
+    assert res["plugin_version"] == "1.0.0"
 
     rc, hook_doc, _, _ = run_safety_hook(
         {"toolCall": {"name": "bambu_control_print", "args": {"action": "stop"}}},

@@ -423,7 +423,7 @@ class MockImplicitFTPSServer:
                         self._send_line(ctrl_ssl, "425 Use PASV or EPSV first.")
                         continue
                     norm_path = self._norm_virtual_path(cwd, arg)
-                    if self.cloud_chroot_locked and posixpath.dirname(norm_path) not in ("/", ""):
+                    if self.cloud_chroot_locked:
                         self._unregister_socket(pasv_listener)
                         self._close_quietly(pasv_listener)
                         pasv_listener = None

@@ -106,8 +106,9 @@ def upload_gcode_3mf_via_ftps(
     local_gcode_3mf_path: Path,
     remote_filename: str | None = None,
     timeout_seconds: float = 20.0,
+    sdcard_present: bool | None = None,
 ) -> dict[str, str | int]:
-    """Upload a verified `.gcode.3mf` archive to `/cache/<remote_filename>` on Bambu Implicit FTPS (`:990`)."""
+    """Upload a verified `.gcode.3mf` archive to `/cache/<name>` (or FTPS root `/<name>` fallback) on Bambu Implicit FTPS (`:990`)."""
     if not host or not host.strip():
         raise TransportError("MISSING_PRINTER_IP", "Printer IP/hostname is required for LAN FTPS upload.")
     if not access_code or not access_code.strip():
@@ -123,12 +124,35 @@ def upload_gcode_3mf_via_ftps(
     ctx = _build_bambu_tls_context()
     ftps = BambuImplicitFTP_TLS(context=ctx, timeout=timeout_seconds)
 
+    if sdcard_present is False:
+        storage_diag = (
+            "Live MQTT telemetry reports `sdcard: false` — NO external USB flash drive / MicroSD card is currently "
+            "detected by the printer! "
+        )
+    elif sdcard_present is True:
+        storage_diag = (
+            "Live MQTT telemetry reports `sdcard: true` (external storage is inserted), which indicates FTPS write access "
+            "is locked because 'LAN Only Mode' or 'Developer Mode' is OFF (or the printer needs a reboot after toggling). "
+        )
+    else:
+        storage_diag = ""
+
+    chroot_guidance = (
+        f"{storage_diag}On Bambu Lab P2S / H2-series / Auth-Control firmware, check BOTH hardware requirements: "
+        "(1) Insert a FAT32/exFAT USB flash drive into the P2S USB port (FTPS :990 writes exclusively to "
+        "external USB storage, not internal eMMC; MicroSD card on X1/P1/A1), and "
+        "(2) Enable 'LAN Only Mode' and 'Developer Mode' on the touchscreen "
+        "(P2S/H2/X1: Settings -> LAN Only -> LAN Only Mode: ON -> Developer Mode: ON; "
+        "P1/A1: Settings -> WLAN -> LAN Only Mode: ON -> Developer Mode: ON). "
+        "To print without a USB stick or while keeping Bambu Cloud / Bambu Handy active, use "
+        "bambu_export_offline_3mf(..., open_in_bambu_studio=True)."
+    )
+
     try:
         ftps.connect(host=host.strip(), port=int(port), timeout=timeout_seconds)
         try:
             ftps.login(user="bblp", passwd=access_code.strip())
         except ftplib.error_perm as exc:
-            msg = str(exc)
             raise TransportError(
                 "FTPS_AUTH_FAILED",
                 "FTPS 530 authentication rejected by printer (verify your 8-character Bambu LAN Access Code).",
@@ -136,34 +160,27 @@ def upload_gcode_3mf_via_ftps(
 
         ftps.prot_p()
 
+        remote_rel_dir = "/cache"
         try:
             ftps.cwd("/cache")
-            remote_rel_dir = "/cache"
         except ftplib.error_perm as exc:
             code_str = str(exc).strip()[:3]
             if code_str in ("550", "553"):
-                # Freshly formatted USB flash drives on Bambu Lab P2S / H2-series often lack `/cache` until created.
+                # 1) Try creating `/cache` (freshly formatted FAT32/exFAT USB stick on P2S/H2).
                 mkd_ok = False
                 try:
                     ftps.mkd("/cache")
                     ftps.cwd("/cache")
-                    remote_rel_dir = "/cache"
                     mkd_ok = True
                 except ftplib.all_errors:
                     mkd_ok = False
+                # 2) If `vsftpd` disallows `MKD` (common on Bambu firmware), fall back to FTPS root `/` (`ftp:///<name>`).
                 if not mkd_ok:
-                    raise TransportError(
-                        "FTPS_CLOUD_CHROOT_LOCKED",
-                        "FTPS 550 Permission denied on /cache. On Bambu Lab P2S / H2-series / Auth-Control firmware, "
-                        "check BOTH hardware requirements: "
-                        "(1) Insert a FAT32/exFAT USB flash drive into the P2S USB port (FTPS :990 writes exclusively to "
-                        "external USB storage, not internal eMMC; MicroSD card on X1/P1/A1), and "
-                        "(2) Enable 'LAN Only Mode' and 'Developer Mode' on the touchscreen "
-                        "(P2S/H2/X1: Settings -> LAN Only -> LAN Only Mode: ON -> Developer Mode: ON; "
-                        "P1/A1: Settings -> WLAN -> LAN Only Mode: ON -> Developer Mode: ON). "
-                        "To print without a USB stick or while keeping Bambu Cloud / Bambu Handy active, use "
-                        "bambu_export_offline_3mf(..., open_in_bambu_studio=True).",
-                    ) from exc
+                    remote_rel_dir = ""
+                    try:
+                        ftps.cwd("/")
+                    except ftplib.all_errors:
+                        pass
             else:
                 raise TransportError("FTPS_CWD_FAILED", f"FTPS directory change to /cache failed ({code_str}).") from exc
 
@@ -179,9 +196,7 @@ def upload_gcode_3mf_via_ftps(
             if "550" in raw_err or "553" in raw_err:
                 raise TransportError(
                     "FTPS_CLOUD_CHROOT_LOCKED",
-                    "FTPS 550/553 write rejected during STOR: insert a FAT32/exFAT USB flash drive on Bambu Lab P2S/H2 "
-                    "(or MicroSD on X1/P1/A1) and enable 'LAN Only Mode' + 'Developer Mode' on the touchscreen "
-                    "(Settings -> LAN Only on P2S/H2/X1; Settings -> WLAN on P1/A1).",
+                    f"FTPS 550/553 write rejected on {remote_rel_dir or '/'}: {chroot_guidance}",
                 ) from exc
             raise TransportError("FTPS_UPLOAD_FAILED", f"FTPS STOR upload failed ({raw_err[:160]}).") from exc
 
@@ -196,10 +211,11 @@ def upload_gcode_3mf_via_ftps(
         except Exception:
             ftps.close()
 
+        remote_path = f"{remote_rel_dir}/{clean_remote_name}" if remote_rel_dir else f"/{clean_remote_name}"
         return {
-            "remote_dir": remote_rel_dir,
+            "remote_dir": remote_rel_dir or "/",
             "remote_filename": clean_remote_name,
-            "remote_path": f"{remote_rel_dir}/{clean_remote_name}",
+            "remote_path": remote_path,
             "bytes_uploaded": len(payload),
             "ftp_response": resp,
         }

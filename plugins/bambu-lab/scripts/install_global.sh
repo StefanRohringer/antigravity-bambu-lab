@@ -226,7 +226,7 @@ while [[ $# -gt 0 ]]; do
     -V|--version)
       _sdir="$(resolve_script_source_dir)"
       _psrc="$(cd -P "${_sdir}/.." && pwd -P)"
-      _pver="1.4.0"
+      _pver="1.0.0"
       if [[ -f "${_psrc}/plugin.json" ]]; then
         while IFS= read -r _ln || [[ -n "${_ln}" ]]; do
           if [[ "${_ln}" =~ \"version\"[[:space:]]*:[[:space:]]*\"([^\"]+)\" ]]; then
@@ -235,7 +235,7 @@ while [[ $# -gt 0 ]]; do
           fi
         done < "${_psrc}/plugin.json"
       fi
-      printf 'bambu-lab %s\n' "${_pver:-1.4.0}"
+      printf 'bambu-lab %s\n' "${_pver:-1.0.0}"
       exit 0
       ;;
     -h|--help)
@@ -615,7 +615,7 @@ if br_proc.returncode != 0:
   echo "Verified bambu-lab installation cleanly at: ${TARGET_CANON}"
 fi
 
-INSTALLED_VER="1.4.0"
+INSTALLED_VER="1.0.0"
 if [[ -f "${PLUGIN_SRC}/plugin.json" ]]; then
   while IFS= read -r _ln || [[ -n "${_ln}" ]]; do
     if [[ "${_ln}" =~ \"version\"[[:space:]]*:[[:space:]]*\"([^\"]+)\" ]]; then
@@ -624,4 +624,4 @@ if [[ -f "${PLUGIN_SRC}/plugin.json" ]]; then
     fi
   done < "${PLUGIN_SRC}/plugin.json"
 fi
-echo "Installed bambu-lab v${INSTALLED_VER:-1.4.0} plugin cleanly to: ${TARGET_CANON}"
+echo "Installed bambu-lab v${INSTALLED_VER:-1.0.0} plugin cleanly to: ${TARGET_CANON}"

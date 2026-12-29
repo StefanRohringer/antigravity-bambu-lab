@@ -274,7 +274,7 @@ def test_telemetry_printer_config_secret_stripping_and_port_overrides(
     assert "0700_2000_0002_0001" in fault.wiki_url
 
     state = PrinterLiveState(ams_trays=[tray], external_spool=ext_spool, hms_faults=[fault])
-    assert len(PrinterLiveState.model_fields) == 25
+    assert len(PrinterLiveState.model_fields) == 26
     assert state.gcode_state == "OFFLINE"
 
     # PrinterConfig strips forbidden raw secrets even with extra="allow"

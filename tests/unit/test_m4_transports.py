@@ -1028,5 +1028,141 @@ def test_m4_p2s_ftps_mkd_cache_rtsps_digest_h264_and_bambu_studio_launch(
     assert fake_bs_log.read_text(encoding="utf-8").strip() == exp_bs["gcode_3mf_export_path"]
 
 
+def test_m4_p2s_ftps_root_fallback_sdcard_telemetry_and_external_spool_mapping(
+    tmp_path: Path,
+) -> None:
+    import socket
+    import ssl
+    import threading
+
+    from bambu_runtime.slicer_pipeline.fleet_registry import resolve_printer_model_spec
+    from bambu_runtime.transports.ftps_client import upload_gcode_3mf_via_ftps
+    from bambu_runtime.transports.mqtt_client import (
+        build_project_file_mqtt_command,
+        parse_mqtt_print_dict_to_live_state,
+    )
+
+    data_dir = tmp_path / "plugin_data_v150"
+    receipt = _slice_test_cube(tmp_path, data_dir, "Bambu Lab P2S")
+    p2s_spec = resolve_printer_model_spec("Bambu Lab P2S")
+
+    # 1. External spool (`use_ams=False`) on P2S uses Bambu Studio DevMapping.cpp runtime encoding ([-1] + ams_id 255)
+    ext_cmd = build_project_file_mqtt_command(
+        printer_spec=p2s_spec,
+        receipt=receipt.receipt,
+        remote_filename="oring.gcode.3mf",
+        use_ams=False,
+        mapped_global_slots=[],
+        ams_mapping2=None,
+        remote_path="/oring.gcode.3mf",
+    )
+    assert ext_cmd["print"]["url"] == "ftp:///oring.gcode.3mf"
+    assert ext_cmd["print"]["ams_mapping"] == [-1]
+    assert ext_cmd["print"]["ams_mapping2"] == [{"ams_id": 255, "slot_id": 0}]
+
+    # 2. Live MQTT `sdcard: False` surfaces `sdcard_present=False` and proactive USB flash drive guidance
+    st_no_usb = parse_mqtt_print_dict_to_live_state(
+        {"gcode_state": "FINISH", "sdcard": False},
+        printer_id="default",
+        printer_name="Bambu Lab P2S",
+        printer_spec=p2s_spec,
+        serial="22E00A000000999",
+    )
+    assert st_no_usb.sdcard_present is False
+    assert st_no_usb.guidance_message and "sdcard=false" in st_no_usb.guidance_message
+
+    # 3. P2S USB stick where BOTH `CWD /cache` AND `MKD /cache` return 550 (MKD disabled in vsftpd),
+    #    falling back cleanly to FTPS root `/` (`STOR <file>.gcode.3mf` -> `remote_path='/<file>.gcode.3mf'`)
+    with MockBambuP2SHarness(access_code="RootUsb8") as harness:
+        ctx_srv = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx_srv.load_cert_chain(certfile=str(harness.cert_path), keyfile=str(harness.key_path))
+        ctx_srv.options |= getattr(ssl, "OP_IGNORE_UNEXPECTED_EOF", 0)
+        if hasattr(ctx_srv, "num_tickets"):
+            ctx_srv.num_tickets = 4
+
+        srv_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        srv_sock.bind(("127.0.0.1", 0))
+        srv_sock.listen(2)
+        srv_sock.settimeout(5.0)
+        root_ftps_port = srv_sock.getsockname()[1]
+        root_stored = bytearray()
+
+        def _root_only_usb_ftps() -> None:
+            pasv_s: socket.socket | None = None
+            try:
+                rc, _ = srv_sock.accept()
+                rc.settimeout(5.0)
+                with ctx_srv.wrap_socket(rc, server_side=True) as ctrl:
+                    if hasattr(ctx_srv, "num_tickets"):
+                        ctx_srv.num_tickets = 0
+                    ctrl.sendall(b"220 Bambu P2S Root-Only USB vsftpd\r\n")
+                    fin = ctrl.makefile("r", encoding="utf-8")
+                    while True:
+                        ln = fin.readline()
+                        if not ln:
+                            break
+                        parts = ln.strip().split(" ", 1)
+                        verb = parts[0].upper()
+                        arg = parts[1].strip() if len(parts) > 1 else ""
+                        if verb == "USER":
+                            ctrl.sendall(b"331 Password.\r\n")
+                        elif verb == "PASS":
+                            ctrl.sendall(b"230 Login successful.\r\n")
+                        elif verb in ("PBSZ", "PROT", "TYPE"):
+                            ctrl.sendall(b"200 OK.\r\n")
+                        elif verb == "CWD":
+                            if arg == "/":
+                                ctrl.sendall(b"250 Root.\r\n")
+                            else:
+                                ctrl.sendall(b"550 No /cache folder.\r\n")
+                        elif verb == "MKD":
+                            ctrl.sendall(b"550 MKD disabled in vsftpd.\r\n")
+                        elif verb == "PASV":
+                            pasv_s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                            pasv_s.bind(("127.0.0.1", 0))
+                            pasv_s.listen(1)
+                            pasv_s.settimeout(5.0)
+                            dp = pasv_s.getsockname()[1]
+                            ctrl.sendall(f"227 Entering Passive Mode (127,0,0,1,{dp // 256},{dp % 256}).\r\n".encode("ascii"))
+                        elif verb == "STOR" and pasv_s is not None:
+                            ctrl.sendall(b"150 Ok.\r\n")
+                            dr, _ = pasv_s.accept()
+                            dr.settimeout(5.0)
+                            with ctx_srv.wrap_socket(dr, server_side=True) as dt:
+                                while True:
+                                    try:
+                                        ch = dt.recv(16384)
+                                    except (ssl.SSLEOFError, OSError):
+                                        break
+                                    if not ch:
+                                        break
+                                    root_stored.extend(ch)
+                            pasv_s.close()
+                            pasv_s = None
+                            ctrl.sendall(b"226 Transfer complete.\r\n")
+                        elif verb == "QUIT":
+                            ctrl.sendall(b"221 Bye.\r\n")
+                            break
+            finally:
+                if pasv_s is not None:
+                    pasv_s.close()
+                srv_sock.close()
+
+        t = threading.Thread(target=_root_only_usb_ftps, daemon=True)
+        t.start()
+        up_root = upload_gcode_3mf_via_ftps(
+            host="127.0.0.1",
+            port=root_ftps_port,
+            access_code="RootUsb8",
+            local_gcode_3mf_path=Path(receipt.gcode_3mf_path),
+            remote_filename="oring.gcode.3mf",
+        )
+        t.join(timeout=5.0)
+        assert up_root["remote_dir"] == "/"
+        assert up_root["remote_path"] == "/oring.gcode.3mf"
+        assert len(root_stored) == Path(receipt.gcode_3mf_path).stat().st_size
+
+
+
 
 

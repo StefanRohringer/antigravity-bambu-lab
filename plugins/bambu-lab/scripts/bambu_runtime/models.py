@@ -1288,6 +1288,7 @@ class PrinterLiveState(BambuBaseModel):
     chamber_temp_c: float = 0.0
     developer_mode_ready: bool = False
     signature_required: bool = False
+    sdcard_present: bool | None = None
     ams_trays: list[AmsTrayState] = Field(default_factory=list)
     external_spool: AmsTrayState | None = None
     hms_faults: list[HmsFault] = Field(default_factory=list)

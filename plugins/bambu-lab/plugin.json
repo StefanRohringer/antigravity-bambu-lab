@@ -1,8 +1,8 @@
 {
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "bambu-lab",
-  "displayName": "Bambu Lab 3D Print Studio",
-  "version": "1.4.0",
+  "displayName": "3D Print Studio for Bambu Lab",
+  "version": "1.0.0",
   "description": "Design 3D CAD/Blender parts, run 10-point printability & 3MF forensics, preview 3D G-code layers (EN/DE), and print safely on Bambu Lab 3D printers.",
   "logo": "assets/logo.svg",
   "author": {

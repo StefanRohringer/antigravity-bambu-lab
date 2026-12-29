@@ -271,7 +271,7 @@ def _resolve_server_version() -> str:
         ver = raw.get("version")
         if isinstance(ver, str) and ver.strip():
             return ver.strip()
-    return "1.4.0"
+    return "1.0.0"
 
 
 SERVER_VERSION: str = _resolve_server_version()

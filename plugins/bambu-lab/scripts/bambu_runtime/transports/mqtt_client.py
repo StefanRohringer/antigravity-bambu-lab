@@ -209,6 +209,9 @@ def parse_mqtt_print_dict_to_live_state(
     sig_required = (fun_bits & MQTT_SIGNATURE_REQUIRED_BIT) != 0
     dev_mode_ready = not sig_required
 
+    raw_sdcard = print_dict.get("sdcard")
+    sdcard_present: bool | None = raw_sdcard if isinstance(raw_sdcard, bool) else None
+
     guidance: str | None = None
     if sig_required:
         guidance = (
@@ -216,6 +219,12 @@ def parse_mqtt_print_dict_to_live_state(
             "On the Bambu touchscreen open Settings -> LAN Only -> LAN Only Mode: ON -> Developer Mode: ON "
             "(P2S/H2/X1) or Settings -> WLAN -> LAN Only Mode: ON -> Developer Mode: ON (P1/A1), "
             "or switch transport_mode to 'offline_3mf' for Air-Gap .gcode.3mf export."
+        )
+    elif sdcard_present is False:
+        guidance = (
+            "Printer reports sdcard=false (no external USB flash drive / MicroSD card detected). "
+            "Direct Wi-Fi FTPS (:990) uploads require a FAT32/exFAT USB flash drive on Bambu Lab P2S/H2 "
+            "(or MicroSD on X1/P1/A1); without external storage, use bambu_export_offline_3mf(..., open_in_bambu_studio=True)."
         )
 
     ams_trays: list[AmsTrayState] = []
@@ -281,6 +290,7 @@ def parse_mqtt_print_dict_to_live_state(
         chamber_temp_c=_f("chamber_temper", 0.0),
         developer_mode_ready=dev_mode_ready,
         signature_required=sig_required,
+        sdcard_present=sdcard_present,
         ams_trays=ams_trays,
         external_spool=ext_spool,
         hms_faults=hms_faults,
@@ -629,8 +639,10 @@ def build_project_file_mqtt_command(
 
     if not use_ams:
         if printer_spec.uses_ams_mapping2:
-            print_cmd["ams_mapping"] = [EXTERNAL_SPOOL_TRAY_ID]
-            print_cmd["ams_mapping2"] = [{"ams_id": EXTERNAL_SPOOL_TRAY_ID, "slot_id": 0}]
+            # Bambu Studio DevMapping.cpp runtime encoding on P2S/H2 firmware: flat ams_mapping is [-1]
+            # and external spool holder is specified in ams_mapping2 (prevents HMS 07FF_8012).
+            print_cmd["ams_mapping"] = [-1]
+            print_cmd["ams_mapping2"] = [{"ams_id": 255, "slot_id": 0}]
         else:
             print_cmd["ams_mapping"] = [EXTERNAL_SPOOL_TRAY_ID, -1, -1, -1, -1]
     else:

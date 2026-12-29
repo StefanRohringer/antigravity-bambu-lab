@@ -1,4 +1,4 @@
-# Bambu Lab 3D Print Studio Antigravity Plugin (`bambu-lab`) — Runtime Python Dependencies
+# 3D Print Studio for Bambu Lab — Antigravity Plugin (`bambu-lab`) Runtime Python Dependencies
 #
 # Recommended automatic provisioning into `${PLUGIN_DATA}/venv` (default `~/.local/share/antigravity-bambu-lab/venv`):
 #   bash scripts/install_global.sh --bootstrap-venv --verify

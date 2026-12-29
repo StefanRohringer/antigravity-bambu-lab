@@ -36,7 +36,7 @@ _TK_DIALOG_SNIPPET = r"""
 import os, sys
 import tkinter as tk
 
-title = os.environ.get("BAMBU_DLG_TITLE", "Bambu Lab 3D Print Studio")
+title = os.environ.get("BAMBU_DLG_TITLE", "3D Print Studio for Bambu Lab")
 msg = os.environ.get("BAMBU_DLG_MSG", "Enter 8-character Bambu Lab LAN Access Code:")
 
 root = tk.Tk()
@@ -305,7 +305,7 @@ def prompt_local_access_code_dialog(
     search_path = eff_env.get("PATH", "")
 
     ip_label = f" · {printer_ip}" if printer_ip else ""
-    dlg_title = f"Bambu Lab 3D Print Studio — WLAN Access Code"
+    dlg_title = "3D Print Studio for Bambu Lab — WLAN Access Code"
     dlg_msg = (
         f"{printer_model}{ip_label}\n"
         "Enter 8-character LAN Access Code from printer touchscreen (Settings -> LAN Only):\n"

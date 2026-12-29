@@ -1,4 +1,4 @@
-# Bambu Lab 3D Print Studio (`bambu-lab`)
+# 3D Print Studio for Bambu Lab (`bambu-lab`)
 
 Native hardware plugin for **Google Antigravity** (Linux & macOS) connecting parametric CAD & Blender modeling, 10-point geometric & `.gcode.3mf` forensic QA, interactive 3D G-code layer previews (`EN / DE`), live Wi-Fi camera snapshots, and human-gated printing across the **Bambu Lab** fleet (`P2S` default + `X1C`, `X1E`, `P1S`, `P1P`, `A1`, `A1 Mini`, `H2S`, `H2D`).
 
@@ -24,4 +24,4 @@ bash plugins/bambu-lab/scripts/install_global.sh --bootstrap --verify
 - **Skills**: `/bambu-design-to-print`, `/bambu-dfm-and-slicing`, `/bambu-printer-connect`
 - **MCP Server (`bambu-lab_bambu`)**: 14 tools + 2 SEP-1865 UI views (`ui://bambu-lab/studio-viewer`, `ui://bambu-lab/safety-card`)
 - **Agent**: `bambu-print-engineer` (`agy --agent bambu-print-engineer`)
-- **Full Documentation & 12 Example Prompts (EN / DE)**: [`docs/USER_GUIDE.md`](https://github.com/StefanRohringer/antigravity-bambu-lab/blob/main/docs/USER_GUIDE.md) · [`docs/USER_GUIDE.de.md`](https://github.com/StefanRohringer/antigravity-bambu-lab/blob/main/docs/USER_GUIDE.de.md) · **License**: [MIT](./LICENSE) (Stefan Rohringer)
+- **Full Documentation & 12 Example Prompts (EN / DE)**: [`docs/USER_GUIDE.md`](https://github.com/StefanRohringer/antigravity-bambu-lab/blob/main/docs/USER_GUIDE.md) · [`docs/USER_GUIDE.de.md`](https://github.com/StefanRohringer/antigravity-bambu-lab/blob/main/docs/USER_GUIDE.de.md) · **License**: [MIT](./LICENSE) *(Independent open-source plugin; not affiliated with or endorsed by Bambu Lab.)*

@@ -1,1 +1,1 @@
-"""Opaque-box E2E test suite for the Bambu Lab 3D Print Studio Antigravity Plugin."""
+"""Opaque-box E2E test suite for the 3D Print Studio for Bambu Lab Antigravity Plugin."""

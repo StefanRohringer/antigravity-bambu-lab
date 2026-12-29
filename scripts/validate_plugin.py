@@ -220,6 +220,12 @@ def validate_plugin_dir(plugin_dir: Path) -> dict[str, Any]:
         for pref in FORBIDDEN_BRAND_PREFIXES:
             if dn_low.startswith(pref):
                 add_finding("warning", manifest_rel, f"displayName {display_name!r} must not lead with {pref.title()!r}.")
+        if dn_low.startswith("bambu lab"):
+            add_finding(
+                "warning",
+                manifest_rel,
+                f"displayName {display_name!r} should not lead with 'Bambu Lab' (use '... for Bambu Lab' per trademark compatibility rules).",
+            )
         for suf in FORBIDDEN_DISPLAY_SUFFIXES:
             if dn_low.endswith(suf):
                 add_finding("warning", manifest_rel, f"displayName {display_name!r} should omit trailing {suf.strip()!r}.")
