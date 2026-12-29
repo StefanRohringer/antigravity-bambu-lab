@@ -7,6 +7,19 @@ This project adheres to **[Semantic Versioning 2.0.0](https://semver.org/)** (`M
 
 ---
 
+## [1.3.0] - 2026-12-29
+
+### Added
+- **Zero-Restart, Zero-Collision Local Access Code Vault (`prompt_access_code_gui=True` & `--set-access-code`)**:
+  - Added [`local_pairing.py`](plugins/bambu-lab/scripts/bambu_runtime/transports/local_pairing.py) and `prompt_access_code_gui=True` on `bambu_configure_printer`: opens a native masked OS password popup (`zenity` / `kdialog` / `tkinter` on Linux, `osascript` on macOS, or an ephemeral `127.0.0.1` CSRF-protected one-time browser form) inside the running MCP `stdio` server and writes `${PLUGIN_DATA}/secrets/<printer_id>.access_code.enc` (`0600` Fernet) directly — eliminating `<credential-card>` duplicate-key collisions and requiring **zero Antigravity App restart**.
+  - Added `--set-access-code` (hidden terminal input via `getpass`) and `--sync-env-secrets` CLI helpers on [`bambu_mcp_server.py`](plugins/bambu-lab/scripts/bambu_mcp_server.py) plus automatic multi-env fallback (`BAMBU_LAN_ACCESS_CODE` / `BAMBU_*_ACCESS_CODE`) and automatic healing of custom `access_code_env` overrides while preserving existing `printer_ip`, `ams_enabled`, and `serial`.
+
+### Fixed
+- **Unified Antigravity Native `${PLUGIN_DATA}` Path Detection (`~/.gemini/antigravity/plugin_data/bambu-lab`)**:
+  - [`env_bootstrap.py`](plugins/bambu-lab/scripts/bambu_runtime/env_bootstrap.py), [`bambu_mcp_server.py`](plugins/bambu-lab/scripts/bambu_mcp_server.py), and [`pre_print_safety_hook.py`](plugins/bambu-lab/scripts/pre_print_safety_hook.py) now automatically detect Antigravity Desktop App's native `~/.gemini/antigravity/plugin_data/bambu-lab` directory whenever `PLUGIN_DATA` / `--data-dir` is omitted, ensuring `install_global.sh --bootstrap`, CLI vault helpers, and `PreToolUse` receipt verification always share the exact same runtime directory as the live MCP server.
+
+---
+
 ## [1.2.0] - 2026-12-29
 
 ### Changed

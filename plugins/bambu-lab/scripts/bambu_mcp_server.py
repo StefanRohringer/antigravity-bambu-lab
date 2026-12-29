@@ -84,7 +84,12 @@ def _preparse_bootstrap_data_dir(argv: list[str]) -> Path:
     )
     if chosen is not None:
         return Path(chosen).expanduser()
-    return Path.home() / ".local" / "share" / "antigravity-bambu-lab"
+    home = Path.home()
+    agy_parent = home / ".gemini" / "antigravity" / "plugin_data"
+    agy_dir = agy_parent / "bambu-lab"
+    if agy_dir.is_dir() or agy_parent.is_dir():
+        return agy_dir
+    return home / ".local" / "share" / "antigravity-bambu-lab"
 
 
 def _find_venv_python(venv_dir: Path) -> Path | None:
@@ -266,7 +271,7 @@ def _resolve_server_version() -> str:
         ver = raw.get("version")
         if isinstance(ver, str) and ver.strip():
             return ver.strip()
-    return "1.2.0"
+    return "1.3.0"
 
 
 SERVER_VERSION: str = _resolve_server_version()
@@ -447,7 +452,16 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "default": False,
                     "description": (
                         "Purge any previously vaulted LAN Access Code for this printer_id (preserving existing IP/model/mode "
-                        "when omitted) and vault a newly entered BAMBU_LAN_ACCESS_CODE from <credential-card> if present."
+                        "when omitted) before storing a new code."
+                    ),
+                },
+                "prompt_access_code_gui": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": (
+                        "Open a native local OS masked password dialog (zenity / kdialog / macOS osascript / tkinter / 127.0.0.1 pairing form) "
+                        "to encrypt the 8-character Bambu LAN Access Code directly into ${PLUGIN_DATA}/secrets/ (0600) with ZERO chat plaintext, "
+                        "ZERO <credential-card> key collisions, and ZERO Antigravity App restart."
                     ),
                 },
             },
@@ -918,16 +932,18 @@ def dispatch_tool_call(
         from bambu_runtime.transports import configure_printer_profile
 
         rot_ac = _require_bool(arguments.get("rotate_access_code", False), "rotate_access_code")
+        prompt_gui = _require_bool(arguments.get("prompt_access_code_gui", False), "prompt_access_code_gui")
+        keep_prior = rot_ac or prompt_gui
         pid_arg = arguments.get("printer_id", DEFAULT_PRINTER_ID)
         prior_cfg: dict[str, Any] = {}
-        if rot_ac and isinstance(pid_arg, str) and pid_arg.strip():
+        if keep_prior and isinstance(pid_arg, str) and pid_arg.strip():
             with contextlib.suppress(Exception):
                 prior_cfg = load_printer_config(pid_arg, data_dir=data_dir, include_serial=True) or {}
 
         def _pick(key: str, default_val: Any = None) -> Any:
             if key in arguments:
                 return arguments[key]
-            if rot_ac and key in prior_cfg and prior_cfg[key] is not None:
+            if keep_prior and key in prior_cfg and prior_cfg[key] is not None:
                 return prior_cfg[key]
             return default_val
 
@@ -935,13 +951,17 @@ def dispatch_tool_call(
         fp = _require_optional_port(_pick("ftps_port"), "ftps_port")
         mp = _require_optional_port(_pick("mqtt_port"), "mqtt_port")
         cp = _require_optional_port(_pick("camera_port"), "camera_port")
+        ac_env_val = arguments["access_code_env"] if "access_code_env" in arguments else (
+            "BAMBU_LAN_ACCESS_CODE" if prompt_gui else _pick("access_code_env", "BAMBU_LAN_ACCESS_CODE")
+        )
+        default_mode = "lan_direct" if (prompt_gui and (_pick("printer_ip") is not None)) else "offline_3mf"
         return configure_printer_profile(
             printer_id=pid_arg,
             printer_model=_pick("printer_model", DEFAULT_PRINTER_MODEL),
-            transport_mode=_pick("transport_mode", "offline_3mf"),
+            transport_mode=_pick("transport_mode", default_mode),
             printer_ip=_pick("printer_ip"),
             serial=_pick("serial"),
-            access_code_env=_pick("access_code_env", "BAMBU_LAN_ACCESS_CODE"),
+            access_code_env=ac_env_val,
             bridge_url=_pick("bridge_url"),
             bridge_token_env=_pick("bridge_token_env", "BAMBU_BRIDGE_TOKEN"),
             export_dir=_pick("export_dir"),
@@ -951,6 +971,7 @@ def dispatch_tool_call(
             mqtt_port=mp,
             camera_port=cp,
             rotate_access_code=rot_ac,
+            prompt_access_code_gui=prompt_gui,
             data_dir=data_dir,
         )
 
@@ -1584,6 +1605,21 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="JSON object string of tool arguments when using --cli (default: '{}').",
     )
     parser.add_argument(
+        "--set-access-code",
+        action="store_true",
+        help="Prompt invisibly in terminal (echo off) for the 8-char Bambu LAN Access Code and vault 0600 immediately (zero App restart).",
+    )
+    parser.add_argument(
+        "--sync-env-secrets",
+        action="store_true",
+        help="Sync active BAMBU_*_ACCESS_CODE / BAMBU_BRIDGE_TOKEN env vars into the 0600 Fernet vault so a running MCP stdio server picks them up immediately.",
+    )
+    parser.add_argument(
+        "--printer-id",
+        default="default",
+        help="Target printer_id for --set-access-code or --sync-env-secrets (default: 'default').",
+    )
+    parser.add_argument(
         "-V",
         "--version",
         action="version",
@@ -1593,6 +1629,62 @@ def build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _handle_cli_vault_helpers(args: argparse.Namespace) -> int:
+    data_dir: str | None = args.data_dir
+    missing_mods = _missing_core_runtime_modules()
+    if missing_mods:
+        venv_py, venv_dir, _ = _ensure_or_resolve_venv_for_delegation(data_dir)
+        if venv_py is not None:
+            re_cmd = [str(venv_py), "-B", str(Path(__file__).resolve())] + sys.argv[1:]
+            p = subprocess.run(re_cmd, check=False)
+            return p.returncode
+        sys.stderr.write(f"ERROR: Runtime venv not provisioned yet ({venv_dir}); run install_global.sh --bootstrap first.\n")
+        return 2
+
+    from bambu_runtime.env_bootstrap import resolve_plugin_paths
+    from bambu_runtime.secret_store import load_printer_config, normalize_secret_key, save_printer_config, store_secret
+    from bambu_runtime.transports.local_pairing import sync_env_secrets_to_vault
+
+    norm_pid = normalize_secret_key(args.printer_id)
+    if args.sync_env_secrets:
+        rep = sync_env_secrets_to_vault(printer_id=norm_pid, data_dir=data_dir)
+        rep["restart_required"] = False
+        sys.stdout.write(json.dumps({"ok": True, "action": "sync_env_secrets", "result": rep}) + "\n")
+        sys.stdout.flush()
+        return 0
+
+    import getpass
+
+    paths = resolve_plugin_paths(data_dir, initialize=True)
+    if sys.stdin is not None and sys.stdin.isatty():
+        entered = getpass.getpass(f"Enter 8-character Bambu LAN Access Code for printer '{norm_pid}' (input hidden): ").strip()
+    else:
+        entered = (sys.stdin.readline() if sys.stdin is not None else "").strip()
+    if not entered:
+        sys.stderr.write("ERROR: Empty access code aborted.\n")
+        return 2
+
+    store_secret(f"{norm_pid}.access_code", entered, data_dir=paths.data_dir)
+    prior = load_printer_config(norm_pid, data_dir=paths.data_dir, include_serial=True)
+    if prior is not None:
+        prior["access_code_env"] = "BAMBU_LAN_ACCESS_CODE"
+        save_printer_config(prior, printer_id=norm_pid, data_dir=paths.data_dir)
+
+    out = {
+        "ok": True,
+        "action": "set_access_code",
+        "result": {
+            "printer_id": norm_pid,
+            "data_dir": str(paths.data_dir),
+            "has_vaulted_access_code": True,
+            "restart_required": False,
+        },
+    }
+    sys.stdout.write(json.dumps(out) + "\n")
+    sys.stdout.flush()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_arg_parser()
     try:
@@ -1600,6 +1692,9 @@ def main(argv: list[str] | None = None) -> int:
     except SystemExit as exc:
         code = exc.code if isinstance(exc.code, int) else 2
         return code
+
+    if getattr(args, "set_access_code", False) or getattr(args, "sync_env_secrets", False):
+        return _handle_cli_vault_helpers(args)
 
     data_dir: str | None = args.data_dir
 

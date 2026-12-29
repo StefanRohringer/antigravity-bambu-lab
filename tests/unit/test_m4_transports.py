@@ -507,3 +507,201 @@ def test_m4_lan_access_code_touchscreen_rotation_vault_reset_and_hot_rotation(tm
         assert_no_secret_leak((data_dir / "printers.json").read_text(encoding="utf-8"), [old_code, new_code, third_code])
 
 
+def test_m4_zero_restart_gui_pairing_cli_vault_helpers_and_agy_plugin_data_detection(tmp_path: Path) -> None:
+    import hashlib
+    import json
+    import os
+    import re
+    import subprocess
+    import sys
+    import threading
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+
+    from bambu_runtime.env_bootstrap import resolve_plugin_paths
+    from bambu_runtime.secret_store import get_secret
+    from bambu_runtime.transports.local_pairing import run_localhost_ephemeral_pairing_vault
+    from tests.e2e.helpers import MCP_SERVER_SCRIPT, assert_cli_ok, run_cli_tool
+
+    gui_secret = "Gui8844A"
+    cli_secret = "Cli9922B"
+    sync_secret = "Syn7711C"
+    browser_secret = "Web6633D"
+
+    # 1. Native Desktop GUI dialog (`zenity`) vaults 0600 immediately, preserves IP & ams_enabled=False,
+    #    heals stale `BAMBU_P2S_ACCESS_CODE` back to `BAMBU_LAN_ACCESS_CODE`, and connects with ZERO restart!
+    fake_bin = tmp_path / "fake_bin"
+    fake_bin.mkdir()
+    fake_zenity = fake_bin / "zenity"
+    fake_zenity.write_text(f"#!/bin/sh\nprintf '%s\\n' '{gui_secret}'\n", encoding="utf-8")
+    fake_zenity.chmod(0o755)
+
+    with MockBambuP2SHarness(access_code=gui_secret) as harness:
+        data_dir = tmp_path / "pdata_gui"
+        base_args = harness.configure_args(printer_id="default", transport_mode="lan_direct")
+        base_args["ams_enabled"] = False
+        base_args["access_code_env"] = "BAMBU_P2S_ACCESS_CODE"
+
+        # Initial configure with NO env vars -> has_vaulted_access_code is False
+        env_no_secret = {
+            "BAMBU_LAN_ACCESS_CODE": "",
+            "BAMBU_P2S_ACCESS_CODE": "",
+            "DISPLAY": ":0",
+            "BAMBU_DIALOG_BACKEND": "zenity",
+            "PATH": f"{fake_bin}:{os.environ.get('PATH', '')}",
+        }
+        cfg_init = assert_cli_ok(
+            run_cli_tool("bambu_configure_printer", base_args, data_dir=data_dir, env_overrides=env_no_secret)
+        )
+        assert cfg_init["has_vaulted_access_code"] is False
+
+        # Now call ONLY `prompt_access_code_gui=True` + `rotate_access_code=True` (omitting IP & ams_enabled)
+        cfg_gui = assert_cli_ok(
+            run_cli_tool(
+                "bambu_configure_printer",
+                {"printer_id": "default", "rotate_access_code": True, "prompt_access_code_gui": True},
+                data_dir=data_dir,
+                env_overrides=env_no_secret,
+            )
+        )
+        assert cfg_gui["has_vaulted_access_code"] is True
+        assert cfg_gui["pairing_dialog_status"] == "linux_zenity_dialog"
+        assert cfg_gui["printer_ip"] == "127.0.0.1"
+        assert cfg_gui["ams_enabled"] is False
+        assert cfg_gui["access_code_env"] == "BAMBU_LAN_ACCESS_CODE"
+        assert get_secret("default.access_code", data_dir=data_dir, env={}) == gui_secret
+
+        # Live connection succeeds immediately with completely empty env (zero restart!)
+        st_gui = assert_cli_ok(
+            run_cli_tool(
+                "bambu_get_printer_state",
+                {"printer_id": "default"},
+                data_dir=data_dir,
+                env_overrides={"BAMBU_LAN_ACCESS_CODE": "", "BAMBU_P2S_ACCESS_CODE": ""},
+            )
+        )
+        assert st_gui["connected"] is True
+
+        # 2. `--set-access-code` terminal helper updates vault immediately without restart
+        harness.mqtt.access_code = cli_secret
+        p_set = subprocess.run(
+            [sys.executable, "-B", str(MCP_SERVER_SCRIPT), "--data-dir", str(data_dir), "--set-access-code"],
+            input=cli_secret + "\n",
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+        )
+        assert p_set.returncode == 0, p_set.stderr
+        assert json.loads(p_set.stdout.strip())["result"]["restart_required"] is False
+        assert get_secret("default.access_code", data_dir=data_dir, env={}) == cli_secret
+        assert assert_cli_ok(
+            run_cli_tool("bambu_get_printer_state", {}, data_dir=data_dir, env_overrides={"BAMBU_LAN_ACCESS_CODE": ""})
+        )["connected"] is True
+
+        # 3. `--sync-env-secrets` picks up `BAMBU_P2S_ACCESS_CODE` from env and vaults it immediately
+        harness.mqtt.access_code = sync_secret
+        p_sync = subprocess.run(
+            [sys.executable, "-B", str(MCP_SERVER_SCRIPT), "--data-dir", str(data_dir), "--sync-env-secrets"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "BAMBU_LAN_ACCESS_CODE": "", "BAMBU_P2S_ACCESS_CODE": sync_secret},
+        )
+        assert p_sync.returncode == 0, p_sync.stderr
+        assert get_secret("default.access_code", data_dir=data_dir, env={}) == sync_secret
+        assert assert_cli_ok(
+            run_cli_tool("bambu_get_printer_state", {}, data_dir=data_dir, env_overrides={"BAMBU_LAN_ACCESS_CODE": ""})
+        )["connected"] is True
+
+    # 4. Ephemeral `127.0.0.1` loopback pairing vault verifies CSRF token and returns entered code
+    url_holder: dict[str, str] = {}
+    url_ready = threading.Event()
+
+    def _on_url(u: str) -> None:
+        url_holder["url"] = u
+        url_ready.set()
+
+    def _client_submit() -> None:
+        assert url_ready.wait(timeout=5.0)
+        u = url_holder["url"]
+        html_txt = urllib.request.urlopen(u, timeout=5).read().decode("utf-8")
+        m = re.search(r'name="csrf"\s+value="([^"]+)"', html_txt)
+        assert m is not None
+        csrf_tok = m.group(1)
+
+        # Bad CSRF rejected with 403
+        bad_body = urllib.parse.urlencode({"csrf": "wrong", "access_code": browser_secret}).encode("utf-8")
+        try:
+            urllib.request.urlopen(urllib.request.Request(u, data=bad_body, method="POST"), timeout=5)
+            raise AssertionError("Expected HTTP 403 on bad CSRF")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 403
+
+        # Valid CSRF accepted and shuts down server cleanly
+        good_body = urllib.parse.urlencode({"csrf": csrf_tok, "access_code": browser_secret}).encode("utf-8")
+        resp = urllib.request.urlopen(urllib.request.Request(u, data=good_body, method="POST"), timeout=5)
+        assert resp.status == 200
+
+    t = threading.Thread(target=_client_submit, daemon=True)
+    t.start()
+    got_code, got_method = run_localhost_ephemeral_pairing_vault(
+        printer_model="Bambu Lab P2S",
+        printer_ip="192.168.1.50",
+        timeout_seconds=10.0,
+        open_browser=False,
+        url_callback=_on_url,
+    )
+    t.join(timeout=5.0)
+    assert got_code == browser_secret
+    assert got_method == "localhost_browser_vault"
+
+    # 5. Unified `~/.gemini/antigravity/plugin_data/bambu-lab` auto-detection across runtime & PreToolUse hook
+    fake_home = tmp_path / "agy_desktop_home"
+    agy_pdata = fake_home / ".gemini" / "antigravity" / "plugin_data" / "bambu-lab"
+    (agy_pdata / "receipts").mkdir(parents=True)
+    (agy_pdata / "work").mkdir(parents=True)
+
+    resolved = resolve_plugin_paths(None, initialize=False, env={"HOME": str(fake_home)})
+    assert resolved.data_dir == agy_pdata.resolve()
+
+    g3mf = agy_pdata / "work" / "tpu_seal.gcode.3mf"
+    raw_bytes = b"PK\x03\x04tpu-gasket-verified"
+    g3mf.write_bytes(raw_bytes)
+    sha = hashlib.sha256(raw_bytes).hexdigest()
+    (agy_pdata / "receipts" / f"{sha}.json").write_text(
+        json.dumps(
+            {
+                "slice_sha256": sha,
+                "gcode_3mf_path": str(g3mf),
+                "checks_passed": True,
+                "check_results": [{"check_id": "c1", "passed": True}],
+                "printer_model": "Bambu Lab P2S",
+                "estimated_weight_g": 0.70,
+                "estimated_time_s": 212,
+            }
+        ),
+        encoding="utf-8",
+    )
+    # Run safety hook WITHOUT --data-dir and WITHOUT PLUGIN_DATA env var -> auto-discovers ~/.gemini/antigravity/plugin_data/bambu-lab!
+    hook_env = {k: v for k, v in os.environ.items() if k not in ("PLUGIN_DATA", "ANTIGRAVITY_PLUGIN_DATA")}
+    hook_env["HOME"] = str(fake_home)
+    hook_env["PYTHONDONTWRITEBYTECODE"] = "1"
+    p_hook = subprocess.run(
+        [sys.executable, "-B", str(MCP_SERVER_SCRIPT.parent / "pre_print_safety_hook.py")],
+        input=json.dumps({"hookEventName": "PreToolUse", "toolCall": {"name": "bambu_start_print", "args": {"slice_sha256": sha}}}),
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+        env=hook_env,
+    )
+    assert p_hook.returncode == 0
+    assert json.loads(p_hook.stdout.strip())["decision"] == "force_ask"
+
+
+

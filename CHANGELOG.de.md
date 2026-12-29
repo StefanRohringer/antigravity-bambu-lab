@@ -6,6 +6,19 @@ Alle wesentlichen Änderungen an **Antigravity Bambu Lab 3D Print Studio (`bambu
 
 ---
 
+## [1.3.0] - 2026-12-29
+
+### Hinzugefügt
+- **Zugangscode-Eingabe & Code-Wechsel OHNE App-Neustart und OHNE `<credential-card>`-Kollision (`prompt_access_code_gui=True` & `--set-access-code`)**:
+  - Neues Modul [`local_pairing.py`](plugins/bambu-lab/scripts/bambu_runtime/transports/local_pairing.py) und `prompt_access_code_gui=True` in `bambu_configure_printer`: Öffnet direkt aus dem laufenden MCP-Prozess ein maskiertes System-Passwortfenster (`zenity` / `kdialog` / `tkinter` unter Linux, `osascript` unter macOS oder ein einmaliges `127.0.0.1`-Browser-Formular) und speichert den 8-stelligen Bambu-Zugangscode sofort `0600`-Fernet-verschlüsselt in `${PLUGIN_DATA}/secrets/<printer_id>.access_code.enc` — **sofort im laufenden Chat wirksam, ohne Antigravity-Neustart und ohne Schlüsselkollision**.
+  - Neue CLI-Helfer `--set-access-code` (unsichtbare Terminaleingabe) und `--sync-env-secrets` in [`bambu_mcp_server.py`](plugins/bambu-lab/scripts/bambu_mcp_server.py) inklusive Multi-Env-Fallback und automatischer Beibehaltung von `printer_ip`, `ams_enabled` und `serial`.
+
+### Behoben
+- **Einheitliche Erkennung von Antigravitys nativem `${PLUGIN_DATA}`-Ordner (`~/.gemini/antigravity/plugin_data/bambu-lab`)**:
+  - [`env_bootstrap.py`](plugins/bambu-lab/scripts/bambu_runtime/env_bootstrap.py), [`bambu_mcp_server.py`](plugins/bambu-lab/scripts/bambu_mcp_server.py) und [`pre_print_safety_hook.py`](plugins/bambu-lab/scripts/pre_print_safety_hook.py) erkennen `~/.gemini/antigravity/plugin_data/bambu-lab` jetzt automatisch, sodass `--bootstrap`, CLI-Tresor-Befehle und der `PreToolUse`-Sicherheits-Hook exakt denselben Ordner nutzen wie der laufende Antigravity-MCP-Server.
+
+---
+
 ## [1.2.0] - 2026-12-29
 
 ### Geändert

@@ -20,6 +20,7 @@ from typing import Any
 
 from .models import PluginPaths
 
+ANTIGRAVITY_HOST_DATA_SUBDIR: tuple[str, ...] = (".gemini", "antigravity", "plugin_data", "bambu-lab")
 DEFAULT_DATA_SUBDIR: tuple[str, ...] = (".local", "share", "antigravity-bambu-lab")
 
 RUNTIME_PIP_PACKAGES: tuple[str, ...] = (
@@ -364,7 +365,12 @@ def resolve_plugin_paths(
         raw_data_path = Path(chosen_data).expanduser()
     else:
         base_home = _resolve_effective_home(env)
-        raw_data_path = base_home.joinpath(*DEFAULT_DATA_SUBDIR)
+        agy_parent = base_home.joinpath(*ANTIGRAVITY_HOST_DATA_SUBDIR[:-1])
+        agy_dir = base_home.joinpath(*ANTIGRAVITY_HOST_DATA_SUBDIR)
+        if agy_dir.is_dir() or agy_parent.is_dir():
+            raw_data_path = agy_dir
+        else:
+            raw_data_path = base_home.joinpath(*DEFAULT_DATA_SUBDIR)
 
     resolved_data_dir = raw_data_path.resolve(strict=False)
 

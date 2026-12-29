@@ -93,43 +93,64 @@ def load_verified_receipt(slice_sha256: str, *, data_dir: str | Path | None = No
 def configure_printer_profile(
     *,
     printer_id: str = DEFAULT_PRINTER_ID,
-    printer_model: str = "Bambu Lab P2S",
-    transport_mode: str = "offline_3mf",
+    printer_model: str | None = None,
+    transport_mode: str | None = None,
     printer_ip: str | None = None,
     serial: str | None = None,
-    access_code_env: str = "BAMBU_LAN_ACCESS_CODE",
+    access_code_env: str | None = None,
     bridge_url: str | None = None,
     bridge_token_env: str = "BAMBU_BRIDGE_TOKEN",
     export_dir: str | None = None,
-    ams_enabled: bool = True,
-    nozzle_diameter_mm: float = 0.4,
+    ams_enabled: bool | None = None,
+    nozzle_diameter_mm: float | None = None,
     ftps_port: int | None = None,
     mqtt_port: int | None = None,
     camera_port: int | None = None,
     rotate_access_code: bool = False,
+    prompt_access_code_gui: bool = False,
     data_dir: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Validate and persist a redacted Bambu Lab printer profile + vault/rotate any present env secrets."""
+    """Validate and persist a redacted Bambu Lab printer profile + vault/rotate secrets (via env or local masked GUI)."""
+    import os
+
+    from .local_pairing import prompt_local_access_code_dialog, resolve_env_access_code
+
     try:
         norm_pid = normalize_secret_key(printer_id)
     except ValueError as exc:
         raise TransportError("INVALID_PRINTER_ID", str(exc)) from exc
 
-    if not isinstance(transport_mode, str) or transport_mode.strip().lower() not in TRANSPORT_MODES:
+    prior_cfg: dict[str, Any] = {}
+    if rotate_access_code or prompt_access_code_gui:
+        with contextlib.suppress(Exception):
+            prior_cfg = load_printer_config(norm_pid, data_dir=data_dir, include_serial=True) or {}
+
+    eff_printer_model = printer_model if (isinstance(printer_model, str) and printer_model.strip()) else str(prior_cfg.get("printer_model") or "Bambu Lab P2S")
+    if transport_mode is not None:
+        eff_mode_raw = transport_mode
+    elif prior_cfg.get("transport_mode") in TRANSPORT_MODES:
+        eff_mode_raw = str(prior_cfg["transport_mode"])
+    elif prompt_access_code_gui and (printer_ip or prior_cfg.get("printer_ip")):
+        eff_mode_raw = "lan_direct"
+    else:
+        eff_mode_raw = "offline_3mf"
+
+    if not isinstance(eff_mode_raw, str) or eff_mode_raw.strip().lower() not in TRANSPORT_MODES:
         raise TransportError(
             "INVALID_TRANSPORT_MODE",
-            f"Invalid transport_mode {transport_mode!r}. Supported modes: {', '.join(TRANSPORT_MODES)}.",
+            f"Invalid transport_mode {eff_mode_raw!r}. Supported modes: {', '.join(TRANSPORT_MODES)}.",
         )
-    mode_norm = transport_mode.strip().lower()
+    mode_norm = eff_mode_raw.strip().lower()
 
     try:
-        spec = resolve_printer_model_spec(printer_model)
+        spec = resolve_printer_model_spec(eff_printer_model)
     except ValueError as exc:
         raise TransportError("UNKNOWN_PRINTER_MODEL", str(exc)) from exc
 
-    if isinstance(nozzle_diameter_mm, bool) or not isinstance(nozzle_diameter_mm, (int, float)):
+    eff_noz_raw = nozzle_diameter_mm if nozzle_diameter_mm is not None else prior_cfg.get("nozzle_diameter_mm", 0.4)
+    if isinstance(eff_noz_raw, bool) or not isinstance(eff_noz_raw, (int, float)):
         raise TransportError("INVALID_NOZZLE_DIAMETER", "`nozzle_diameter_mm` must be a number.")
-    noz_f = round(float(nozzle_diameter_mm), 2)
+    noz_f = round(float(eff_noz_raw), 2)
     if all(abs(noz_f - sn) > 0.01 for sn in spec.supported_nozzles_mm):
         raise TransportError(
             "UNSUPPORTED_NOZZLE_DIAMETER",
@@ -137,15 +158,14 @@ def configure_printer_profile(
         )
 
     exp_dir_str: str | None = None
-    if export_dir is not None and str(export_dir).strip():
-        exp_p = Path(str(export_dir).strip()).expanduser().resolve(strict=False)
+    eff_export_raw = export_dir if export_dir is not None else prior_cfg.get("export_dir")
+    if eff_export_raw is not None and str(eff_export_raw).strip():
+        exp_p = Path(str(eff_export_raw).strip()).expanduser().resolve(strict=False)
         paths = resolve_plugin_paths(data_dir, initialize=True)
         if exp_p == paths.plugin_root or paths.plugin_root in exp_p.parents:
             raise TransportError("IMMUTABLE_PLUGIN_ROOT", "export_dir must not reside inside immutable PLUGIN_ROOT.")
         exp_p.mkdir(parents=True, exist_ok=True)
         exp_dir_str = str(exp_p)
-
-    import os
 
     if rotate_access_code:
         try:
@@ -154,52 +174,93 @@ def configure_printer_profile(
         except SecretStoreError as exc:
             raise TransportError("SECRET_STORE_ERROR", str(exc)) from exc
 
+    eff_ip = (
+        printer_ip.strip()
+        if isinstance(printer_ip, str) and printer_ip.strip()
+        else (str(prior_cfg["printer_ip"]).strip() if prior_cfg.get("printer_ip") else None)
+    )
+    eff_serial = (
+        serial.strip()
+        if isinstance(serial, str) and serial.strip()
+        else (str(prior_cfg["serial"]).strip() if prior_cfg.get("serial") else None)
+    )
+    eff_ams = bool(ams_enabled) if ams_enabled is not None else bool(prior_cfg.get("ams_enabled", True))
+    eff_ac_env = (
+        access_code_env.strip()
+        if isinstance(access_code_env, str) and access_code_env.strip()
+        else ("BAMBU_LAN_ACCESS_CODE" if prompt_access_code_gui else str(prior_cfg.get("access_code_env") or "BAMBU_LAN_ACCESS_CODE"))
+    )
+
     cfg_payload: dict[str, Any] = {
         "printer_id": norm_pid,
         "printer_model": spec.canonical_name,
         "model_id": spec.model_id,
         "transport_mode": mode_norm,
-        "printer_ip": printer_ip.strip() if isinstance(printer_ip, str) and printer_ip.strip() else None,
-        "serial": serial.strip() if isinstance(serial, str) and serial.strip() else None,
-        "access_code_env": (access_code_env or "BAMBU_LAN_ACCESS_CODE").strip(),
-        "bridge_url": bridge_url.strip().rstrip("/") if isinstance(bridge_url, str) and bridge_url.strip() else None,
+        "printer_ip": eff_ip,
+        "serial": eff_serial,
+        "access_code_env": eff_ac_env,
+        "bridge_url": (
+            bridge_url.strip().rstrip("/")
+            if isinstance(bridge_url, str) and bridge_url.strip()
+            else (str(prior_cfg["bridge_url"]).strip() if prior_cfg.get("bridge_url") else None)
+        ),
         "bridge_token_env": (bridge_token_env or "BAMBU_BRIDGE_TOKEN").strip(),
         "export_dir": exp_dir_str,
-        "ams_enabled": bool(ams_enabled),
+        "ams_enabled": eff_ams,
         "nozzle_diameter_mm": noz_f,
         "bed_type": spec.default_bed_type,
-        "ftps_port": ftps_port,
-        "mqtt_port": mqtt_port,
-        "camera_port": camera_port,
+        "ftps_port": ftps_port if ftps_port is not None else prior_cfg.get("ftps_port"),
+        "mqtt_port": mqtt_port if mqtt_port is not None else prior_cfg.get("mqtt_port"),
+        "camera_port": camera_port if camera_port is not None else prior_cfg.get("camera_port"),
     }
     if (
         mode_norm == "lan_direct"
         and cfg_payload["printer_ip"]
         and (cfg_payload["serial"] is None or "*" in str(cfg_payload["serial"]))
-        and (cfg_payload["printer_ip"] not in ("127.0.0.1", "localhost") or mqtt_port is not None)
+        and (cfg_payload["printer_ip"] not in ("127.0.0.1", "localhost") or cfg_payload["mqtt_port"] is not None)
     ):
         try:
             probed = probe_bambu_tls_printer(
                 cfg_payload["printer_ip"],
-                port=mqtt_port or 8883,
+                port=cfg_payload["mqtt_port"] or 8883,
                 timeout_seconds=0.8,
             )
             if probed is not None:
                 cfg_payload["serial"] = probed[0]
         except Exception:
             pass
-    # Vault active env secrets under 0600 Fernet encryption without writing raw values to printers.json
-    env_ac = os.environ.get(cfg_payload["access_code_env"], "").strip()
-    if env_ac:
-        cfg_payload["access_code"] = env_ac
-    env_bt = os.environ.get(cfg_payload["bridge_token_env"], "").strip()
+
+    pairing_method: str | None = None
+    if prompt_access_code_gui:
+        gui_code, pairing_method = prompt_local_access_code_dialog(
+            printer_model=spec.canonical_name,
+            printer_ip=eff_ip,
+        )
+        if gui_code:
+            cfg_payload["access_code"] = gui_code
+            cfg_payload["access_code_env"] = (
+                access_code_env.strip()
+                if isinstance(access_code_env, str) and access_code_env.strip()
+                else "BAMBU_LAN_ACCESS_CODE"
+            )
+
+    if "access_code" not in cfg_payload:
+        env_ac, _ = resolve_env_access_code(cfg_payload["access_code_env"], os.environ)
+        if env_ac:
+            cfg_payload["access_code"] = env_ac
+
+    env_bt = os.environ.get(cfg_payload["bridge_token_env"], "").strip() or os.environ.get("BAMBU_BRIDGE_TOKEN", "").strip()
     if env_bt:
         cfg_payload["bridge_token"] = env_bt
 
     try:
-        return save_printer_config(cfg_payload, printer_id=norm_pid, data_dir=data_dir)
+        saved = save_printer_config(cfg_payload, printer_id=norm_pid, data_dir=data_dir)
     except SecretStoreError as exc:
         raise TransportError("SECRET_STORE_ERROR", str(exc)) from exc
+
+    if pairing_method is not None:
+        saved["pairing_dialog_status"] = pairing_method
+    return saved
 
 
 _LAN_AUTH_ERROR_CODES: frozenset[str] = frozenset(
@@ -213,16 +274,23 @@ def _run_lan_with_code_rotation(
     data_dir: str | Path | None,
     operation_fn: Any,
 ) -> Any:
-    """Execute `operation_fn(access_code)` with automatic hot-rotation to updated `os.environ[access_code_env]`."""
+    """Execute `operation_fn(access_code)` with automatic hot-rotation across env vars."""
     import os
 
+    from .local_pairing import resolve_env_access_code
+
     env_name = (cfg.access_code_env or "BAMBU_LAN_ACCESS_CODE").strip()
-    env_code = os.environ.get(env_name, "").strip()
-    primary_code = (creds.get("access_code") or "").strip() or env_code
+    env_code, _ = resolve_env_access_code(env_name, os.environ)
+    primary_code = (creds.get("access_code") or "").strip() or (env_code or "")
     if not primary_code:
         raise TransportError(
             "MISSING_LAN_ACCESS_CODE",
-            f"Missing Bambu LAN Access Code (set {env_name} via <credential-card kind=\"raw_secret\" env-var=\"{env_name}\">; never paste in chat).",
+            (
+                "Missing Bambu LAN Access Code. On local Desktop (Linux/macOS), call "
+                f"bambu_configure_printer(printer_id={cfg.printer_id!r}, prompt_access_code_gui=True) "
+                "to enter the 8-character code in a masked native window with zero App restart "
+                "(or run `python3 -B ~/.gemini/config/plugins/bambu-lab/scripts/bambu_mcp_server.py --set-access-code`; never paste in chat)."
+            ),
         )
     try:
         return operation_fn(primary_code)
@@ -236,9 +304,11 @@ def _run_lan_with_code_rotation(
             return res
         raise TransportError(
             exc.error_code,
-            f"{exc.message} If the 8-character LAN Access Code was changed on the Bambu printer touchscreen, "
-            f"call bambu_configure_printer(printer_id={cfg.printer_id!r}, rotate_access_code=True) and emit "
-            f"<credential-card kind=\"raw_secret\" env-var=\"{env_name}\"> to enter the new code securely.",
+            (
+                f"{exc.message} If the 8-character LAN Access Code was changed on the Bambu printer touchscreen, "
+                f"call bambu_configure_printer(printer_id={cfg.printer_id!r}, rotate_access_code=True, prompt_access_code_gui=True) "
+                "to enter the new code in a masked window immediately with zero App restart."
+            ),
         ) from exc
 
 

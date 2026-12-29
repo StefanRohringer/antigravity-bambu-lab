@@ -5,11 +5,11 @@ Native hardware plugin for **Google Antigravity** (Linux & macOS) connecting par
 ## Quickstart
 
 ```bash
-# Install via Antigravity CLI (or bash plugins/bambu-lab/scripts/install_global.sh --bootstrap --verify)
-agy plugin install ./plugins/bambu-lab
+# Install into Antigravity Desktop App (~/.gemini/config/plugins/bambu-lab):
+bash plugins/bambu-lab/scripts/install_global.sh --bootstrap --verify
 ```
 
-1. **Wi-Fi Direct (`lan_direct`)**: On your Bambu touchscreen, enable **LAN Only Mode** + **Developer Mode** (no Ethernet cable required — works over home Wi-Fi). Run `bambu_discover_printers` in chat and enter your 8-character Access Code in the masked `<credential-card>` prompt (`0600` Fernet-encrypted in `${PLUGIN_DATA}/secrets/`; rotatable anytime).
+1. **Wi-Fi Direct (`lan_direct`, Zero App Restart)**: On your Bambu touchscreen, enable **LAN Only Mode** + **Developer Mode** (+ **LAN Mode Liveview** for camera). Run `bambu_discover_printers` in chat — `bambu_configure_printer(..., prompt_access_code_gui=True)` opens a masked native OS password popup (`0600` Fernet-encrypted in `${PLUGIN_DATA}/secrets/`, active immediately in the live chat with zero App restart and rotatable anytime; terminal alternative: `python3 -B ~/.gemini/config/plugins/bambu-lab/scripts/bambu_mcp_server.py --set-access-code`).
 2. **Air-Gap / Bambu Studio (`offline_3mf`)**: Export forensically audited `.gcode.3mf` plates into `${PLUGIN_DATA}/druckdateien/` for 1-click opening in **Bambu Studio** or **OrcaSlicer**.
 3. **Remote Sandbox (`local_bridge`)**: Relay encrypted commands from remote cloud sessions via `bambu_local_bridge.py`.
 

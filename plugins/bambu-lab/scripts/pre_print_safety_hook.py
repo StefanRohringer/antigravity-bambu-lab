@@ -120,16 +120,26 @@ def _parse_cli_data_dir(argv: list[str]) -> str | None:
     return None
 
 
-def _resolve_trusted_data_dir(argv: list[str]) -> Path:
-    """Resolve trusted PLUGIN_DATA directory solely from CLI flag or host environment (NEVER stdin args)."""
+def _resolve_trusted_data_dirs(argv: list[str]) -> list[Path]:
+    """Resolve trusted PLUGIN_DATA directories solely from CLI flag or host environment (NEVER stdin args)."""
     chosen = (
         _parse_cli_data_dir(argv)
         or _clean_path_value(os.environ.get("PLUGIN_DATA"))
         or _clean_path_value(os.environ.get("ANTIGRAVITY_PLUGIN_DATA"))
     )
     if chosen:
-        return Path(chosen).expanduser()
-    return (Path.home() / ".local" / "share" / "antigravity-bambu-lab")
+        return [Path(chosen).expanduser()]
+    home = Path.home()
+    agy_parent = home / ".gemini" / "antigravity" / "plugin_data"
+    agy_dir = agy_parent / "bambu-lab"
+    xdg_dir = home / ".local" / "share" / "antigravity-bambu-lab"
+    if agy_dir.is_dir() or agy_parent.is_dir():
+        return [agy_dir, xdg_dir]
+    return [xdg_dir, agy_dir]
+
+
+def _resolve_trusted_data_dir(argv: list[str]) -> Path:
+    return _resolve_trusted_data_dirs(argv)[0]
 
 
 def _ci_lookup(mapping: dict[str, Any], candidate_keys: tuple[str, ...]) -> tuple[bool, Any]:
@@ -733,7 +743,7 @@ def _read_stdin_utf8() -> str | None:
 
 def main(argv: list[str] | None = None) -> None:
     eff_argv = sys.argv[1:] if argv is None else argv
-    data_dir = _resolve_trusted_data_dir(eff_argv)
+    data_dirs = _resolve_trusted_data_dirs(eff_argv)
 
     raw_stdin = _read_stdin_utf8()
     if not raw_stdin or not raw_stdin.strip():
@@ -769,8 +779,12 @@ def main(argv: list[str] | None = None) -> None:
     if tool_name == "bambu_start_print":
         if not args_valid:
             _emit_and_exit("deny", _DENY_RECEIPT_REASON)
-        decision, reason = _evaluate_start_print(tool_args, data_dir)
-        _emit_and_exit(decision, reason)
+        last_decision, last_reason = "deny", _DENY_RECEIPT_REASON
+        for cand_dir in data_dirs:
+            last_decision, last_reason = _evaluate_start_print(tool_args, cand_dir)
+            if last_decision == "force_ask":
+                break
+        _emit_and_exit(last_decision, last_reason)
 
     if tool_name == "bambu_control_print":
         if not args_valid:
