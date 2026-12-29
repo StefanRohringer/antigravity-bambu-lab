@@ -700,7 +700,12 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "open_in_bambu_studio": {
                     "type": "boolean",
                     "default": False,
-                    "description": "Launch local Bambu Studio (or OrcaSlicer) detached with the verified .gcode.3mf loaded (ideal for stick-less P2S eMMC or Cloud Mode printing).",
+                    "description": "Launch local Bambu Studio (or OrcaSlicer) detached with the verified .gcode.3mf loaded (ideal for stick-less P2S eMMC or Cloud Mode printing on Linux & macOS).",
+                },
+                "open_in_bambu_connect": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Open the official bambu-connect://import-file?path=...&name=...&version=1.0.0 URL scheme (supported on macOS 13+; Linux Bambu Connect is still in development by Bambu Lab).",
                 },
             },
             "required": ["slice_sha256", "part_id"],
@@ -1126,6 +1131,7 @@ def dispatch_tool_call(
         from bambu_runtime.transports import export_offline_3mf_bundle
 
         open_bs = _require_bool(arguments.get("open_in_bambu_studio", False), "open_in_bambu_studio")
+        open_bc = _require_bool(arguments.get("open_in_bambu_connect", False), "open_in_bambu_connect")
         return export_offline_3mf_bundle(
             slice_sha256=arguments["slice_sha256"],
             part_id=arguments["part_id"],
@@ -1133,6 +1139,7 @@ def dispatch_tool_call(
             export_dir=arguments.get("export_dir"),
             upload_gdrive_folder_id=arguments.get("upload_gdrive_folder_id"),
             open_in_bambu_studio=open_bs,
+            open_in_bambu_connect=open_bc,
             data_dir=data_dir,
         )
 

@@ -1163,6 +1163,147 @@ def test_m4_p2s_ftps_root_fallback_sdcard_telemetry_and_external_spool_mapping(
         assert len(root_stored) == Path(receipt.gcode_3mf_path).stat().st_size
 
 
+def test_m4_ftps_strict_openssl3_close_notify_prevents_426_across_tls12_and_tls13(tmp_path: Path) -> None:
+    """Verify 400+ KB `.gcode.3mf` FTPS uploads succeed with 226 against strict OpenSSL 3 vsftpd + Bambu Connect URL."""
+    import contextlib
+    import socket
+    import ssl
+    import threading
 
+    from bambu_runtime.transports.ftps_client import upload_gcode_3mf_via_ftps
+    from bambu_runtime.transports.offline_and_outcomes import build_bambu_connect_import_url
+
+    sample_path = Path("/tmp/cube.gcode.3mf")
+    assert (
+        build_bambu_connect_import_url(sample_path, "Cube")
+        == "bambu-connect://import-file?path=%2Ftmp%2Fcube.gcode.3mf&name=Cube&version=1.0.0"
+    )
+
+    large_3mf = tmp_path / "TPU95A_ORING_16x2_5_FLAT0_3_v1.gcode.3mf"
+    expected_bytes = b"PK\x03\x04" + (b"G1 X12.345 Y67.890 E0.12345\n" * 15000)
+    large_3mf.write_bytes(expected_bytes)
+    assert len(expected_bytes) > 400_000
+
+    with MockBambuP2SHarness(access_code="StrictP8") as harness:
+        for mode in ("strict_reciprocal", "strict_no_reciprocal", "tls13_only"):
+            srv_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            srv_ctx.load_cert_chain(certfile=str(harness.cert_path), keyfile=str(harness.key_path))
+            ignore_eof = getattr(ssl, "OP_IGNORE_UNEXPECTED_EOF", 0)
+            if srv_ctx.options & ignore_eof:
+                srv_ctx.options &= ~ignore_eof
+            if mode == "tls13_only" and hasattr(ssl, "TLSVersion"):
+                srv_ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+
+            ctrl_ls = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            ctrl_ls.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            ctrl_ls.bind(("127.0.0.1", 0))
+            ctrl_ls.listen(4)
+            ctrl_ls.settimeout(5.0)
+            cport = ctrl_ls.getsockname()[1]
+            received = bytearray()
+
+            def _strict_vsftpd(m: str = mode, ls: socket.socket = ctrl_ls, ctx: ssl.SSLContext = srv_ctx) -> None:
+                try:
+                    while True:
+                        try:
+                            raw, _ = ls.accept()
+                        except OSError:
+                            return
+                        raw.settimeout(5.0)
+                        try:
+                            cs = ctx.wrap_socket(raw, server_side=True)
+                        except ssl.SSLError:
+                            raw.close()
+                            continue
+                        with cs:
+                            cs.sendall(b"220 Bambu strict vsftpd\r\n")
+                            pasv_ls: socket.socket | None = None
+                            buf = b""
+                            try:
+                                while True:
+                                    chunk = cs.recv(1024)
+                                    if not chunk:
+                                        break
+                                    buf += chunk
+                                    while b"\r\n" in buf:
+                                        line, buf = buf.split(b"\r\n", 1)
+                                        cmd = line.decode("utf-8", errors="replace").strip()
+                                        u = cmd.upper()
+                                        if u.startswith("USER"):
+                                            cs.sendall(b"331 Password.\r\n")
+                                        elif u.startswith("PASS"):
+                                            cs.sendall(b"230 Login successful.\r\n")
+                                        elif u.startswith(("PBSZ", "PROT", "TYPE")):
+                                            cs.sendall(b"200 OK.\r\n")
+                                        elif u.startswith("CWD"):
+                                            cs.sendall(b"250 Directory changed.\r\n")
+                                        elif u == "PASV":
+                                            pasv_ls = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                                            pasv_ls.bind(("127.0.0.1", 0))
+                                            pasv_ls.listen(1)
+                                            pasv_ls.settimeout(5.0)
+                                            pp = pasv_ls.getsockname()[1]
+                                            cs.sendall(
+                                                f"227 Entering Passive Mode (127,0,0,1,{pp >> 8},{pp & 255}).\r\n".encode(
+                                                    "ascii"
+                                                )
+                                            )
+                                        elif u.startswith("STOR") and pasv_ls is not None:
+                                            cs.sendall(b"150 Ok to send data.\r\n")
+                                            draw, _ = pasv_ls.accept()
+                                            draw.settimeout(5.0)
+                                            ds = ctx.wrap_socket(draw, server_side=True)
+                                            if not ds.session_reused:
+                                                ds.close()
+                                                pasv_ls.close()
+                                                pasv_ls = None
+                                                cs.sendall(b"522 SSL session reuse required.\r\n")
+                                                continue
+                                            received.clear()
+                                            clean_eof = False
+                                            try:
+                                                while True:
+                                                    b = ds.recv(65536)
+                                                    if not b:
+                                                        clean_eof = True
+                                                        break
+                                                    received.extend(b)
+                                                if m == "strict_reciprocal":
+                                                    with contextlib.suppress(Exception):
+                                                        ds.unwrap()
+                                            except Exception:
+                                                clean_eof = False
+                                            finally:
+                                                with contextlib.suppress(Exception):
+                                                    ds.close()
+                                                pasv_ls.close()
+                                                pasv_ls = None
+                                            if clean_eof and len(received) == len(expected_bytes):
+                                                cs.sendall(b"226 Transfer complete.\r\n")
+                                            else:
+                                                cs.sendall(b"426 Failure reading network stream.\r\n")
+                                        elif u == "QUIT":
+                                            cs.sendall(b"221 Goodbye.\r\n")
+                                            return
+                            finally:
+                                if pasv_ls is not None:
+                                    pasv_ls.close()
+                        return
+                finally:
+                    with contextlib.suppress(OSError):
+                        ls.close()
+
+            t = threading.Thread(target=_strict_vsftpd, daemon=True)
+            t.start()
+            res = upload_gcode_3mf_via_ftps(
+                host="127.0.0.1",
+                port=cport,
+                access_code="StrictP8",
+                local_gcode_3mf_path=large_3mf,
+            )
+            t.join(timeout=5.0)
+            assert res["ftp_response"].startswith("226")
+            assert res["bytes_uploaded"] == len(expected_bytes)
+            assert bytes(received) == expected_bytes
 
 

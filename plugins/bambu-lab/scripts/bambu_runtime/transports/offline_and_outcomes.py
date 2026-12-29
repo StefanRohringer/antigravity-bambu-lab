@@ -835,6 +835,46 @@ def _launch_local_bambu_studio(gcode_3mf_path: Path, data_dir: str | Path | None
         return {"opened": False, "binary": str(slicer_bin), "reason": str(exc)}
 
 
+def build_bambu_connect_import_url(gcode_3mf_path: Path, display_name: str | None = None) -> str:
+    """Build official Bambu Connect URL (`bambu-connect://import-file?path=...&name=...&version=1.0.0`)."""
+    import urllib.parse
+
+    abs_p = str(gcode_3mf_path.resolve(strict=False))
+    raw_name = display_name if (isinstance(display_name, str) and display_name.strip()) else gcode_3mf_path.name
+    for suf in (".gcode.3mf", ".3mf"):
+        if raw_name.lower().endswith(suf):
+            raw_name = raw_name[: -len(suf)]
+            break
+    clean_name = raw_name.strip() or "Model"
+    enc_path = urllib.parse.quote(abs_p, safe="")
+    enc_name = urllib.parse.quote(clean_name, safe="")
+    return f"bambu-connect://import-file?path={enc_path}&name={enc_name}&version=1.0.0"
+
+
+def _launch_bambu_connect_url(connect_url: str) -> dict[str, Any]:
+    """Dispatch `bambu-connect://import-file?...` via OS URL handler (macOS `open` / Linux `xdg-open`)."""
+    import sys
+
+    opener = shutil.which("open") if sys.platform == "darwin" else shutil.which("xdg-open")
+    if not opener:
+        return {
+            "opened": False,
+            "url": connect_url,
+            "reason": "No desktop URL handler found (Bambu Connect currently supports macOS 13+ & Windows; on Linux use open_in_bambu_studio=True or lan_direct Developer Mode).",
+        }
+    try:
+        proc = subprocess.Popen(
+            [opener, connect_url],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        return {"opened": True, "opener": opener, "pid": proc.pid, "url": connect_url}
+    except OSError as exc:
+        return {"opened": False, "opener": opener, "url": connect_url, "reason": str(exc)}
+
+
 def export_offline_3mf_bundle(
     slice_sha256: str,
     part_id: str,
@@ -842,10 +882,11 @@ def export_offline_3mf_bundle(
     export_dir: str | Path | None = None,
     upload_gdrive_folder_id: str | None = None,
     open_in_bambu_studio: bool = False,
+    open_in_bambu_connect: bool = False,
     *,
     data_dir: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Export verified `<part_id>_v<version>.gcode.3mf` (+ `.stl`) into `druckdateien/` (Air-Gap / Bambu Studio handoff)."""
+    """Export verified `<part_id>_v<version>.gcode.3mf` (+ `.stl`) into `druckdateien/` (Air-Gap / Bambu Studio / Bambu Connect handoff)."""
     if not isinstance(part_id, str) or not part_id.strip():
         raise TransportError("INVALID_PART_ID", "`part_id` must be a non-empty identifier (e.g. 'P007').")
     clean_pid = part_id.strip()
@@ -914,6 +955,7 @@ def export_offline_3mf_bundle(
             raise TransportError("GDRIVE_UPLOAD_FAILED", f"gdrive upload to folder {folder_id!r} failed: {err_msg}")
         gdrive_result = {"uploaded": True, "folder_id": folder_id, "output": (proc.stdout or "").strip()[:300]}
 
+    connect_url = build_bambu_connect_import_url(dst_3mf, f"{clean_pid}_v{version}")
     out_doc: dict[str, Any] = {
         "part_id": clean_pid,
         "version": version,
@@ -921,6 +963,7 @@ def export_offline_3mf_bundle(
         "export_dir": str(target_dir),
         "gcode_3mf_export_path": str(dst_3mf),
         "stl_export_path": str(dst_stl),
+        "bambu_connect_url": connect_url,
         "printer_model": receipt.printer_model,
         "estimated_weight_g": receipt.estimated_weight_g,
         "estimated_time_s": receipt.estimated_time_s,
@@ -928,6 +971,8 @@ def export_offline_3mf_bundle(
     }
     if open_in_bambu_studio:
         out_doc["bambu_studio_launch"] = _launch_local_bambu_studio(dst_3mf, data_dir)
+    if open_in_bambu_connect:
+        out_doc["bambu_connect_launch"] = _launch_bambu_connect_url(connect_url)
     return out_doc
 
 
