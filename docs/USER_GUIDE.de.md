@@ -86,15 +86,22 @@ Unterstützte Installer-Flags: `--target-dir <ordner>`, `--data-dir <ordner>`, `
 > [!NOTE]
 > **Kein Netzwerkkabel nötig!** Bambus *„Nur LAN“ / „LAN Only Mode“* läuft komplett über dein **Heim-WLAN** (direkt zwischen PC und Drucker ohne Umweg über die Bambu-Cloud).
 
-- **Für vollautomatischen Direktdruck + Live-Kamera über WLAN (`lan_direct`):**
-  - **Bambu Lab P2S / H2-Serie / X1-Serie:** **Zahnrad (`Einstellungen`) → `Nur LAN` (`LAN Only`)** → **`Nur-LAN-Modus`: EIN** (+ **`Live-Ansicht des LAN-Modus`: EIN**) → darunter **`Entwicklermodus`: EIN**.
-  - **A1 / A1 Mini:** **`Einstellungen` → Seite 3 → `Nur-LAN-Modus`: EIN → `Entwicklermodus`: EIN**.
-  - **P1S / P1P:** **`Einstellungen` → `WLAN` → `Nur LAN-Modus`: EIN → nach unten scrollen → `Entwicklermodus`: EIN**.
-- **Wie dein 8-stelliger Zugangscode geschützt wird & jederzeit geändert werden kann:**
-  1. **Kein Klartext im Chat:** Du tippst den Code **niemals** als normale Chat-Nachricht ein. Der Agent blendet das maskierte Passwort-Feld `<credential-card kind="raw_secret" env-var="BAMBU_LAN_ACCESS_CODE">` ein.
-  2. **Verschlüsselter lokaler Tresor (`0600` Fernet):** Auf deinem Rechner wird der Code ausschließlich lokal mit **Fernet (`AES-128-CBC + HMAC-SHA256`)** unter Benutzerrechten `0600` in `~/.local/share/antigravity-bambu-lab/secrets/` verschlüsselt gespeichert (`[REDACTED]` in allen Ausgaben).
-  3. **Code jederzeit am Bambu-Drucker ändern / sperren:** Tippe am Touchscreen neben dem Zugangscode auf das **Aktualisieren-Symbol (`Refresh`)** — der alte Code ist sofort ungültig. Gib den neuen Code einfach in die eingeblendete `<credential-card>` ein oder sage im Chat *„Ich habe den Zugangscode am Drucker geändert“*: `bambu_configure_printer(rotate_access_code=True)` bzw. die automatische Hot-Rotation ersetzt den Tresor-Eintrag sofort, ohne deine IP oder Druckereinstellungen zu verlieren.
-- **Alternativ ohne Umstellung am Drucker (`offline_3mf` / Bambu Studio):** Exportiert geprüfte `.gcode.3mf`-Dateien nach `${PLUGIN_DATA}/druckdateien/` zum direkten Öffnen in **Bambu Studio**.
+- **Für vollautomatischen Direktdruck + 1080p-Live-Kamera über WLAN (`lan_direct`):**
+  1. **Touchscreen-Einstellungen:**
+     - **Bambu Lab P2S / H2-Serie / X1-Serie:** **Zahnrad (`Einstellungen`) → `Nur LAN` (`LAN Only`)** → **`Nur-LAN-Modus`: EIN** (+ **`Live-Ansicht`: EIN** für die `:322`-RTSPS-Live-Kamera) → darunter **`Entwicklermodus`: EIN**.
+     - **A1 / A1 Mini:** **`Einstellungen` → Seite 3 → `Nur-LAN-Modus`: EIN → `Entwicklermodus`: EIN**.
+     - **P1S / P1P:** **`Einstellungen` → `WLAN` → `Nur LAN-Modus`: EIN → nach unten scrollen → `Entwicklermodus`: EIN**.
+  2. **USB-Stick & `FAT32`-Formatierung am Bambu Lab P2S / H2 (`:990` FTPS):**
+     - Am **P2S / H2** schreibt FTPS `:990` ausschließlich auf einen eingesteckten **`FAT32`-USB-Stick** im USB-Port des Druckers (MicroSD bei X1/P1/A1). `bambu_get_printer_state` prüft live `sdcard_present: true/false`.
+     - Jeden USB-Stick (`< 2 TB`) kannst du direkt am P2S-Touchscreen in 5 Sekunden passend formatieren: **`Einstellungen → USB-Speicher → Externen Speicher formatieren`**.
+- **Wie dein 8-stelliger Zugangscode ohne App-Neustart geschützt wird & jederzeit geändert werden kann:**
+  1. **Kein Klartext im Chat & kein App-Neustart (`prompt_access_code_gui=True`):** Du tippst den Code **niemals** in den Chat. `bambu_configure_printer(..., prompt_access_code_gui=True)` öffnet ein maskiertes System-Passwortfenster (`zenity` / `kdialog` / `tkinter` unter Linux, `osascript` unter macOS oder `127.0.0.1`-Tresor) — alternativ im Terminal: `python3 -B ~/.gemini/config/plugins/bambu-lab/scripts/bambu_mcp_server.py --set-access-code`.
+  2. **Verschlüsselter lokaler Tresor (`0600` Fernet):** Lokal verschlüsselt unter `~/.gemini/antigravity/plugin_data/bambu-lab/secrets/` (`[REDACTED]` in allen Ausgaben) und **sofort im laufenden Chat wirksam**.
+  3. **Code jederzeit am Bambu-Drucker ändern / sperren:** Tippe am Touchscreen neben dem Zugangscode auf **Aktualisieren (`Refresh`)** — `bambu_configure_printer(rotate_access_code=True, prompt_access_code_gui=True)` aktualisiert den Tresor sofort ohne Neustart.
+- **Alternativ ohne USB-Stick oder im Cloud-Modus (`offline_3mf` — Bambu Studio & Bambu Connect):**
+  Exportiert geprüfte `.gcode.3mf`-Dateien nach `${PLUGIN_DATA}/druckdateien/` und unterstützt sowohl **`open_in_bambu_studio=True`** (Linux & macOS, druckt direkt auf den internen P2S-eMMC-Speicher) als auch das offizielle **`bambu-connect://import-file?path=...&name=...&version=1.0.0`**-URL-Schema (`bambu_connect_url` / **`open_in_bambu_connect=True`** ab macOS 13+).
+- **Antigravity Mobile (Android & iOS) über Remote Control:**
+  Kopple deine lokale Antigravity Desktop App oder `agy --hub` per **Remote Control**, um vom Smartphone aus Teile zu konstruieren, 3D-G-Code-Schichten + 1080p-Live-Kamerabild mobil zu prüfen und Stufe-3-Druckstarts (`force_ask`) per Push-Meldung (*Needs you*) freizugeben.
 
 ---
 
@@ -214,26 +221,26 @@ gedruckt P007 ok 41g 1h50
 
 ## 6. Verbindungsmodi, `${PLUGIN_DATA}`-Struktur & 14 MCP-Tools
 
-1. **`offline_3mf` (Standard — Air-Gap / Bambu Studio Übergabe)**: Exportiert geprüfte `<part_id>_v<version>.gcode.3mf` + `.stl` nach `${PLUGIN_DATA}/druckdateien/`.
-2. **`lan_direct` (Direkt über Heim-WLAN)**: Implicit FTPS (`:990`), TLS MQTT (`:8883`), Kamera (`RTSPS :322` / `TLS :6000`), UDP-SSDP + TLS-`:8883`-Auto-Discovery und automatische Zugangscode-Rotation.
-3. **`local_bridge` (Remote-Cloud-Chat → Heim-WLAN-Relay)**: Zero-Dependency-Relay (`bambu_local_bridge.py`).
+1. **`offline_3mf` (Standard — Air-Gap / Bambu Studio & Bambu Connect Übergabe)**: Exportiert geprüfte `<part_id>_v<version>.gcode.3mf` + `.stl` nach `${PLUGIN_DATA}/druckdateien/` inkl. `open_in_bambu_studio=True` und `bambu-connect://import-file`-URL.
+2. **`lan_direct` (Direkt über Heim-WLAN + Antigravity Mobile Remote Control)**: Implicit FTPS (`:990` mit `TLSv1.2`-Session-Reuse & `close_notify`), TLS MQTT (`:8883`), 1080p-Kamera (`RTSPS :322` Digest/H.264 / `TLS :6000`), UDP-SSDP + TLS-`:8883`-Auto-Discovery und Zugangscode-Tresor ohne Neustart.
+3. **`local_bridge` (Eigenständige Cloud-VM → Heim-WLAN-Relay)**: Zero-Dependency-Relay (`bambu_local_bridge.py`).
 4. **`cloud_readonly`**: Reine Lese-Telemetrie ohne Heiz- oder Bewegungsbefehle.
 
 | Tool | Zweck |
 | :--- | :--- |
 | `bambu_setup_environment` | `${PLUGIN_DATA}` & `${PLUGIN_DATA}/venv` einrichten, `plugin_version`, Binaries & 9 Flottenmodelle melden. |
-| `bambu_configure_printer` | Reduziertes Druckerprofil speichern, Zugangscodes verschlüsseln oder per `rotate_access_code` zurücksetzen. |
+| `bambu_configure_printer` | Reduziertes Druckerprofil speichern, Zugangscode ohne Neustart verschlüsseln (`prompt_access_code_gui=True`, `rotate_access_code=True`). |
 | `bambu_discover_printers` | Bambu Lab Drucker automatisch im WLAN per UDP SSDP (`2021`/`1990`) + TLS-`:8883`-Zertifikat finden. |
-| `bambu_get_printer_state` | Live-Temperaturen, Fortschritt, Developer-Mode-Status, AMS-/Spulen-Slots & HMS-Fehler abfragen. |
-| `bambu_capture_camera_snapshot` | Aktuelles JPEG-Druckbettbild per WLAN (`RTSPS :322` oder `TLS :6000`) aufnehmen. |
+| `bambu_get_printer_state` | Live-Temperaturen, Fortschritt, `sdcard_present`-USB/SD-Status, Developer-Mode-Status, AMS-/Spulen-Slots & HMS-Fehler abfragen. |
+| `bambu_capture_camera_snapshot` | Aktuelles JPEG-Druckbettbild per WLAN (`RTSPS :322` RFC 2617 Digest + 1080p H.264 oder `TLS :6000`) aufnehmen. |
 | `bambu_generate_parametric_cad` | Maßhaltige CAD-Teile in `mm` (`Z_min = 0`) per `build123d`, `cadquery`, `openscad` oder `freecad` erzeugen. |
 | `bambu_blender_headless_build` | Headless `blender -b --factory-startup` mit `mm`-Skalierung & `bmesh`-Manifold-Reparatur ausführen. |
 | `bambu_ingest_and_verify_model` | 11 Formate normalisieren, 10-Pkt-QA + Auto-Orient/Repair + Packing ausführen & 6-Panel-PNG rendern. |
 | `bambu_auto_slice_and_audit` | 3-Schicht-BBL- + lokale Bambu-Studio-Profile abflachen, 8-Intent- & Support-Heuristik anwenden & `slice_sha256` versiegeln. |
 | `bambu_render_ui_preview` | Zero-CDN CSP-konformes HTML (`plate_viewer_3d` oder `safety_approval_card`, `<= 420px`, `EN / DE`) erzeugen. |
-| `bambu_start_print` | Nach menschlicher Freigabe (`human_confirmed=True` + Hook `force_ask`) prüfen, hochladen & drucken. |
+| `bambu_start_print` | Nach menschlicher Freigabe (`human_confirmed=True` + Hook `force_ask`) prüfen, per FTPS (`TLSv1.2` + `close_notify`) hochladen & drucken. |
 | `bambu_control_print` | QoS-1-Steuerung: `pause`, `resume`, `stop`, `set_speed` (`1..4`), `light_on`, `light_off`, `skip_objects`. |
-| `bambu_export_offline_3mf` | `<part_id>_v<version>.gcode.3mf` + `.stl` nach `druckdateien/` exportieren (optional nach Google Drive). |
+| `bambu_export_offline_3mf` | `<part_id>_v<version>.gcode.3mf` + `.stl` nach `druckdateien/` exportieren, `bambu_connect_url` liefern & optional Bambu Studio (`open_in_bambu_studio=True`) oder Bambu Connect (`open_in_bambu_connect=True`) starten. |
 | `bambu_record_print_outcome` | `gedruckt ok/fehl <gewicht> <zeit>` protokollieren, Schätzungen kalibrieren & Fehlerlösungen vorschlagen. |
 
 ---
@@ -241,16 +248,16 @@ gedruckt P007 ok 41g 1h50
 ## 7. Fehlerbehebung, Saubere Deinstallation & Lizenz
 
 - **`MISSING_RUNTIME_DEPENDENCIES`**: Im Chat `bambu_setup_environment(install_missing_python_deps=True)` oder im Terminal `bash plugins/bambu-lab/scripts/install_global.sh --bootstrap-venv --verify` ausführen.
-- **FTPS `550` oder `DEVELOPER_MODE_REQUIRED` (P2S / neue Firmware)**: Am Drucker-Touchscreen unter **Einstellungen → Nur LAN / WLAN** sowohl **Nur-LAN-Modus** als auch **Entwicklermodus** einschalten.
-- **`MQTT_AUTH_FAILED` nach Code-Änderung am Drucker**: Neuen 8-stelligen Code in `<credential-card>` eingeben oder `bambu_configure_printer(rotate_access_code=True)` aufrufen.
-- **Keine Kamera im Chat**: Am Drucker **Live-Ansicht des LAN-Modus: EIN** aktivieren.
-- **TPU mit `use_ams=True`**: Weiches TPU (`95A`/`85A`) über den externen Spulenhalter (`vt_tray = 254`, `use_ams=False`) zuführen.
+- **FTPS `550` oder `DEVELOPER_MODE_REQUIRED` (P2S / H2 / neue Firmware)**: Beides prüfen: (1) am P2S/H2 einen **`FAT32`-USB-Stick** einstecken (`sdcard_present: true`; Formatierung direkt am Touchscreen unter **Einstellungen → USB-Speicher → Externen Speicher formatieren**), und (2) unter **Einstellungen → Nur LAN** (**WLAN** bei P1/A1) **Nur-LAN-Modus** + **Entwicklermodus** einschalten. Ohne USB-Stick oder im Cloud-Modus `bambu_export_offline_3mf(..., open_in_bambu_studio=True)` (oder `open_in_bambu_connect=True` unter macOS 13+) nutzen.
+- **`MQTT_AUTH_FAILED` / `FTPS_AUTH_FAILED` nach Code-Änderung am Drucker**: `bambu_configure_printer(rotate_access_code=True, prompt_access_code_gui=True)` aufrufen (maskiertes Systemfenster, kein Neustart nötig) oder im Terminal `python3 -B ~/.gemini/config/plugins/bambu-lab/scripts/bambu_mcp_server.py --set-access-code`.
+- **Keine Kamera im Chat**: Am Drucker **Einstellungen → Nur LAN → Live-Ansicht: EIN** aktivieren.
+- **TPU mit `use_ams=True`**: Weiches TPU (`95A`/`85A`) über den externen Spulenhalter (`use_ams=False`; sendet automatisch `ams_mapping: [-1]` + `ams_id: 255` auf P2S/H2) zuführen.
 
 ### Saubere Deinstallation
 
 ```bash
 rm -rf ~/.gemini/config/plugins/bambu-lab
-rm -rf ~/.local/share/antigravity-bambu-lab
+rm -rf ~/.gemini/antigravity/plugin_data/bambu-lab ~/.local/share/antigravity-bambu-lab
 ```
 
 ### Lizenz & Open-Source-Hinweise

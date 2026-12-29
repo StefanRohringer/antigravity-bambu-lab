@@ -536,7 +536,7 @@ assert len(m.ForensicSliceReceipt.model_fields) == 22
 assert len(m.SliceAuditResult.model_fields) == 24
 assert len(m.AmsTrayState.model_fields) == 8
 assert len(m.HmsFault.model_fields) == 4
-assert len(m.PrinterLiveState.model_fields) == 25
+assert len(m.PrinterLiveState.model_fields) == 26
 assert len(m.PrinterConfig.model_fields) == 21
 assert len(m.DiscoveredPrinter.model_fields) == 7
 assert len(m.PrintDispatchOptions.model_fields) == 14

@@ -94,18 +94,23 @@ Supported installer flags:
 > [!NOTE]
 > **No Ethernet cable required!** Bambu's *"LAN Only Mode"* means **local home/office Wi-Fi** (direct encrypted communication between your computer and your printer over your local Wi-Fi router without routing through Bambu Cloud).
 
-- **For Direct Wireless Printing + Live Camera over Wi-Fi (`lan_direct`):**
-  Enable once on your Bambu Lab printer touchscreen:
-  - **Bambu Lab P2S / H2 Series / X1 Series:** **Gear (`Settings`) → `LAN Only`** → **`LAN Only Mode`: ON** (+ **`LAN Mode Liveview`: ON**) → **`Developer Mode`: ON**.
-  - **A1 / A1 Mini:** **`Settings` → Page 3 → `LAN Only Mode`: ON → `Developer Mode`: ON**.
-  - **P1S / P1P:** **`Settings` → `WLAN` → `LAN Only Mode`: ON → scroll down → `Developer Mode`: ON**.
-  That screen displays your **Wi-Fi IP address** and 8-character **Access Code** (the 15-character serial number is extracted automatically from the printer's TLS certificate!).
-- **How Your 8-Character LAN Access Code Is Protected & Rotated Anytime:**
-  1. **Zero Chat Plaintext:** You **never** type the Access Code as a chat message. The agent renders a masked password card (`<credential-card kind="raw_secret" env-var="BAMBU_LAN_ACCESS_CODE">`).
-  2. **Encrypted Local Vault (`0600` Fernet):** On disk, the code is encrypted locally with **Fernet (`AES-128-CBC + HMAC-SHA256`)** under owner-only `0600` permissions in `~/.local/share/antigravity-bambu-lab/secrets/` — never stored in `printers.json`, logs, or HTML (`[REDACTED]`).
-  3. **Regenerate / Revoke Anytime on the Printer Touchscreen:** Tap the **Refresh** icon next to the Access Code on your Bambu printer anytime — old codes are revoked immediately. In chat, simply enter the new code in `<credential-card>` or tell the agent *"I changed the Access Code on my printer"*: `bambu_configure_printer(rotate_access_code=True)` and automatic LAN hot-rotation atomically purge the old vault entry and encrypt the new code while keeping your IP and printer profile intact.
-- **Alternative Without Touchscreen Changes (`offline_3mf` / Local Bambu Studio):**
-  To keep Bambu Cloud / *Bambu Handy* active, leave the printer untouched: `bambu-lab` exports verified `.gcode.3mf` plates into `${PLUGIN_DATA}/druckdateien/` ready for 1-click opening in **Bambu Studio**.
+- **For Direct Wireless Printing + Live 1080p Camera over Wi-Fi (`lan_direct`):**
+  1. **Touchscreen Settings:**
+     - **Bambu Lab P2S / H2 Series / X1 Series:** **Gear (`Settings`) → `LAN Only`** → **`LAN Only Mode`: ON** (+ **`LAN Only Liveview`: ON** for `:322` RTSPS Digest/H.264 live camera) → **`Developer Mode`: ON**.
+     - **A1 / A1 Mini:** **`Settings` → Page 3 → `LAN Only Mode`: ON → `Developer Mode`: ON**.
+     - **P1S / P1P:** **`Settings` → `WLAN` → `LAN Only Mode`: ON → scroll down → `Developer Mode`: ON**.
+     That screen displays your **Wi-Fi IP address** and 8-character **Access Code** (the 15-character serial number is extracted automatically from the printer's TLS certificate).
+  2. **External Storage & `FAT32` Formatting on Bambu Lab P2S / H2 (`:990` FTPS):**
+     - On **P2S / H2**, FTPS `:990` writes exclusively to an external **FAT32 USB flash drive** plugged into the printer's USB port (MicroSD card on X1/P1/A1). `bambu_get_printer_state` reports live `sdcard_present: true/false`.
+     - Format any USB drive (`< 2 TB`) directly on the P2S/H2 touchscreen in 5 seconds: **`Settings → USB Storage → Format External Storage`**.
+- **Zero-Restart Protected 8-Character LAN Access Code & Anytime Touchscreen Rotation:**
+  1. **Zero Chat Plaintext & Zero App Restart (`prompt_access_code_gui=True`):** You **never** type the Access Code as a chat message. Calling `bambu_configure_printer(..., prompt_access_code_gui=True)` opens a masked native OS password dialog (`zenity` / `kdialog` / `tkinter` on Linux, `osascript` on macOS, or `127.0.0.1` one-time browser vault) — or run `python3 -B ~/.gemini/config/plugins/bambu-lab/scripts/bambu_mcp_server.py --set-access-code` in your terminal.
+  2. **Encrypted Local Vault (`0600` Fernet):** Encrypted locally with **Fernet (`AES-128-CBC + HMAC-SHA256`)** under owner-only `0600` permissions in `~/.gemini/antigravity/plugin_data/bambu-lab/secrets/` (`[REDACTED]` in all outputs) — **active immediately in the running chat with zero Antigravity App restart**.
+  3. **Regenerate / Revoke Anytime on the Printer Touchscreen:** Tap **Refresh** next to the Access Code on your Bambu printer anytime — old codes are revoked immediately, and `bambu_configure_printer(rotate_access_code=True, prompt_access_code_gui=True)` updates the vault in-place while preserving your IP and printer profile.
+- **Stick-Less P2S eMMC / Cloud Mode Handoff (`offline_3mf` — Bambu Studio & Bambu Connect):**
+  To keep Bambu Cloud / *Bambu Handy* active or print to the P2S internal eMMC without a USB flash drive, `bambu_export_offline_3mf` exports verified `.gcode.3mf` plates into `${PLUGIN_DATA}/druckdateien/` and supports both **`open_in_bambu_studio=True`** (Linux & macOS) and the official **`bambu-connect://import-file?path=...&name=...&version=1.0.0`** URL scheme (`bambu_connect_url` / **`open_in_bambu_connect=True`** on macOS 13+).
+- **Antigravity Mobile (Android & iOS) via Remote Control:**
+  Pair your home PC's Antigravity Desktop App or `agy --hub` with **Remote Control** to design parts from your phone, inspect interactive 3D G-code layer previews and 1080p live camera snapshots in Mobile *Interactive Artifact Preview*, and approve Stage 3 `force_ask` print prompts from the *Needs you* push notification queue.
 
 ---
 
@@ -274,18 +279,18 @@ gedruckt P007 ok 41g 1h50
 | Tool | Purpose |
 | :--- | :--- |
 | `bambu_setup_environment` | Initialize `${PLUGIN_DATA}`, optionally provision `${PLUGIN_DATA}/venv`, report `plugin_version`, binaries & 9 fleet specs. |
-| `bambu_configure_printer` | Save redacted printer profile (`lan_direct`, `local_bridge`, `offline_3mf`, `cloud_readonly`), encrypt or rotate (`rotate_access_code`) secrets. |
+| `bambu_configure_printer` | Save redacted printer profile (`lan_direct`, `local_bridge`, `offline_3mf`, `cloud_readonly`), vault/rotate secrets (`prompt_access_code_gui=True`, `rotate_access_code=True`). |
 | `bambu_discover_printers` | Auto-discover Bambu Lab printers on Wi-Fi/LAN via UDP SSDP (`2021`/`1990`) + TLS `:8883` Bambu X.509 probe. |
-| `bambu_get_printer_state` | Query live temperatures, progress, Developer Mode readiness, AMS/external spool slots & decoded 64-bit HMS faults. |
-| `bambu_capture_camera_snapshot` | Capture live build-plate JPEG snapshot over Wi-Fi (`RTSPS :322` or `TLS :6000`). |
+| `bambu_get_printer_state` | Query live temperatures, progress, `sdcard_present` USB/SD status, Developer Mode readiness, AMS/external spool slots & decoded 64-bit HMS faults. |
+| `bambu_capture_camera_snapshot` | Capture live build-plate JPEG snapshot over Wi-Fi (`RTSPS :322` RFC 2617 Digest + 1080p H.264 or `TLS :6000`). |
 | `bambu_generate_parametric_cad` | Build precision B-Rep CAD parts in `mm` (`Z_min = 0`) via `build123d`, `cadquery`, `openscad`, or `freecad`. |
 | `bambu_blender_headless_build` | Run headless `blender -b --factory-startup` with millimeter scaling & `bmesh` manifold repair. |
 | `bambu_ingest_and_verify_model` | Normalize 11 3D formats, run 10-point printability QA + auto-orient/repair + bed packing & render 6-panel PNG. |
 | `bambu_auto_slice_and_audit` | Flatten 3-layer BBL + local Bambu Studio profiles, apply 8-intent & support rules, slice & seal `slice_sha256`. |
 | `bambu_render_ui_preview` | Render zero-CDN CSP-compliant HTML (`plate_viewer_3d` or `safety_approval_card`, `<= 420px`, `EN / DE`). |
-| `bambu_start_print` | Verify human approval (`human_confirmed=True` + `PreToolUse` `force_ask`), upload via FTPS & start MQTT job. |
+| `bambu_start_print` | Verify human approval (`human_confirmed=True` + `PreToolUse` `force_ask`), upload via FTPS (`TLSv1.2` + `close_notify`) & start MQTT job. |
 | `bambu_control_print` | QoS-1 print control: `pause`, `resume`, `stop`, `set_speed` (`1..4`), `light_on`, `light_off`, `skip_objects`. |
-| `bambu_export_offline_3mf` | Export `<part_id>_v<version>.gcode.3mf` + `.stl` into `druckdateien/` (with optional Google Drive upload). |
+| `bambu_export_offline_3mf` | Export `<part_id>_v<version>.gcode.3mf` + `.stl` into `druckdateien/`, return `bambu_connect_url`, and optionally launch Bambu Studio (`open_in_bambu_studio=True`) or Bambu Connect (`open_in_bambu_connect=True`). |
 | `bambu_record_print_outcome` | Log `gedruckt ok/fehl <weight> <duration>`, update calibration multipliers & return failure remediation. |
 
 ---
@@ -295,17 +300,17 @@ gedruckt P007 ok 41g 1h50
 ### Troubleshooting
 
 - **`MISSING_RUNTIME_DEPENDENCIES`**: Run `bambu_setup_environment(install_missing_python_deps=True)` in chat or `bash plugins/bambu-lab/scripts/install_global.sh --bootstrap-venv --verify` in terminal.
-- **FTPS `550` or `DEVELOPER_MODE_REQUIRED` (P2S / Authorization-Control Firmware)**: On the printer touchscreen, enable both **LAN Only Mode** and **Developer Mode** under **Settings → LAN Only / WLAN**.
-- **`MQTT_AUTH_FAILED` / `FTPS_AUTH_FAILED` after regenerating the Access Code on the printer**: Enter the new 8-character code in `<credential-card>` or invoke `bambu_configure_printer(rotate_access_code=True)` — the encrypted vault updates automatically.
-- **No camera image in chat**: Ensure **Settings → General / LAN Only → LAN Mode Liveview: ON** is enabled on the printer touchscreen.
-- **TPU with `use_ams=True`**: Do not load soft `95A`/`85A` TPU into a standard AMS — feed from the external spool holder (`vt_tray = 254`, `use_ams=False`).
+- **FTPS `550` or `DEVELOPER_MODE_REQUIRED` (P2S / H2 / Auth-Control Firmware)**: Check both requirements: (1) on P2S/H2, insert a **`FAT32` USB flash drive** (`sdcard_present: true`; format via **Settings → USB Storage → Format External Storage**), and (2) enable **LAN Only Mode** + **Developer Mode** under **Settings → LAN Only** (`Settings → WLAN` on P1/A1). Without a USB drive or in Cloud Mode, use `bambu_export_offline_3mf(..., open_in_bambu_studio=True)` (or `open_in_bambu_connect=True` on macOS 13+).
+- **`MQTT_AUTH_FAILED` / `FTPS_AUTH_FAILED` after regenerating the Access Code on the printer**: Call `bambu_configure_printer(rotate_access_code=True, prompt_access_code_gui=True)` (masked desktop popup, zero restart) or run `python3 -B ~/.gemini/config/plugins/bambu-lab/scripts/bambu_mcp_server.py --set-access-code`.
+- **No camera image in chat**: Ensure **Settings → LAN Only → LAN Only Liveview: ON** is enabled on the printer touchscreen.
+- **TPU with `use_ams=True`**: Do not load soft `95A`/`85A` TPU into a standard AMS — feed from the external spool holder (`use_ams=False`; automatically maps `ams_mapping: [-1]` + `ams_id: 255` on P2S/H2).
 
 ### Clean Uninstall
 
 ```bash
 rm -rf ~/.gemini/config/plugins/bambu-lab
 # Optional: remove cached runtime venv, encrypted secrets, slice receipts, and exports:
-rm -rf ~/.local/share/antigravity-bambu-lab
+rm -rf ~/.gemini/antigravity/plugin_data/bambu-lab ~/.local/share/antigravity-bambu-lab
 ```
 
 ### License & Third-Party Notices
