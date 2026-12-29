@@ -24,6 +24,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "BblProfileIndex": (".profile_flattener", "BblProfileIndex"),
     "adapt_flattened_profiles_for_nozzle": (".profile_flattener", "adapt_flattened_profiles_for_nozzle"),
     "apply_stringified_overrides": (".profile_flattener", "apply_stringified_overrides"),
+    "discover_local_bambu_studio_profile_dirs": (".profile_flattener", "discover_local_bambu_studio_profile_dirs"),
     "get_bundled_bbl_profiles_dir": (".profile_flattener", "get_bundled_bbl_profiles_dir"),
     "validate_bed_type_for_printer": (".profile_flattener", "validate_bed_type_for_printer"),
     "FILAMENT_CROSS_SECTION_CM3_PER_M": (".cli_slicer", "FILAMENT_CROSS_SECTION_CM3_PER_M"),

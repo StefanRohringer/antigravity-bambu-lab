@@ -135,10 +135,10 @@ def test_w01_parametric_cable_clip_batch_lan_direct_p2s(
 
 @pytest.mark.tier4
 @pytest.mark.feature("F1", "F2", "F3", "F5", "F7", "F8", "F9", "F10", "F11", "F15")
-def test_w02_offline_airgap_firma_3mf_handoff_and_gedruckt_ok_feedback(
+def test_w02_offline_airgap_3mf_handoff_and_gedruckt_ok_feedback(
     cli_runner, plugin_data_dir: Path, plugin_root_guard
 ) -> None:
-    """Exact reproduction of ORIGINAL_REQUEST.md Offline-VM firma.py + firma_3mf.py P007_v1.gcode.3mf + gedruckt ok 41g 1h50."""
+    """End-to-end offline Air-Gap .gcode.3mf export to druckdateien/ and gedruckt ok 41g 1h50 calibration."""
     assert_cli_ok(cli_runner("bambu_setup_environment", {}))
     assert_cli_ok(
         cli_runner(

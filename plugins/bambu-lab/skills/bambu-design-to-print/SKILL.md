@@ -35,5 +35,5 @@ Use this skill whenever the user describes an object, bracket, enclosure, replac
 
 5. **Stage 3 — Gated Print Dispatch (`PreToolUse` `force_ask`) or Air-Gap `.gcode.3mf` Export**:
    - **Live LAN / Local Bridge**: Only after explicit Stage 2 user confirmation, call `bambu_start_print(slice_sha256=slice_sha256, printer_id="default", use_ams=..., ams_slot_mapping=..., human_confirmed=True)` (which also triggers the uncacheable native Antigravity App `force_ask` confirmation dialog).
-   - **Air-Gap / `firma.py` Handoff (`offline_3mf`)**: Call `bambu_export_offline_3mf(slice_sha256=slice_sha256, part_id="P001", version=1)` to write `<ID>_v<n>.gcode.3mf` + `<ID>_v<n>.stl` into `druckdateien/`.
-   - **Post-Print Empirical Feedback (`gedruckt`)**: When the user reports real print weight/time or fit feedback (e.g. `gedruckt P007 ok 41g 1h50` or `fehl`), call `bambu_record_print_outcome(...)` to calibrate future estimates and generate targeted v2 CAD/slicer fixes.
+   - **Air-Gap / Local Slicer Handoff (`offline_3mf`)**: Call `bambu_export_offline_3mf(slice_sha256=slice_sha256, part_id="PART01", version=1)` to write `<ID>_v<n>.gcode.3mf` + `<ID>_v<n>.stl` into `druckdateien/`.
+   - **Post-Print Empirical Feedback (`gedruckt`)**: When the user reports real print weight/time or fit feedback (e.g. `gedruckt PART01 ok 41g 1h50` or `fehl`), call `bambu_record_print_outcome(...)` to calibrate future estimates and generate targeted v2 CAD/slicer fixes.

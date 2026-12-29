@@ -533,7 +533,7 @@ def test_f15_local_bridge_relays_end_to_end_print_dispatch(
 
 @pytest.mark.tier1
 @pytest.mark.feature("F15")
-def test_f15_export_offline_3mf_writes_firma_druckdateien_gcode_3mf_and_stl(
+def test_f15_export_offline_3mf_writes_druckdateien_gcode_3mf_and_stl(
     cli_runner, plugin_data_dir: Path, tmp_path: Path, plugin_root_guard
 ) -> None:
     stl = write_binary_stl_box(tmp_path / "p007.stl", sx=24.0, sy=24.0, sz=12.0)

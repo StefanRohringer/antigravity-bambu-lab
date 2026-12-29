@@ -122,6 +122,24 @@ def test_m5_cli_ui_xss_csp_secret_hygiene_and_end_to_end_dispatch(tmp_path: Path
         )
         sha = sliced["slice_sha256"]
 
+        ui_sliced_3d = assert_cli_ok(
+            run_cli_tool(
+                "bambu_render_ui_preview",
+                {"mode": "plate_viewer_3d", "slice_sha256": sha},
+                data_dir=data_dir,
+                env_overrides=env_ov,
+            )
+        )
+        html_sliced_3d = Path(ui_sliced_3d["html_path"]).read_text(encoding="utf-8")
+        assert "STAGE 2 · SLICED PLATE" in html_sliced_3d
+        assert 'id="btn-toolpaths"' in html_sliced_3d
+        assert 'id="layer-slider"' in html_sliced_3d
+        assert 'id="gcode-legend"' in html_sliced_3d
+        assert '"toolpaths":[[' in html_sliced_3d
+        assert_no_secret_leak(html_sliced_3d, [secret], context="sliced plate_viewer_3d HTML")
+        ext_urls_sliced = re.findall(r"https?://[^\s\"'<>]+", html_sliced_3d)
+        assert ext_urls_sliced == ["https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"]
+
         ui_card = assert_cli_ok(
             run_cli_tool(
                 "bambu_render_ui_preview",

@@ -11,7 +11,7 @@ Das vollständige Benutzerhandbuch mit **allen 12 kopierfertigen Beispiel-Prompt
 > [!CAUTION]
 > **Kein Druck und kein Aufheizen startet jemals ohne mehrstufige menschliche Freigabe:**
 > 1. **Freigabe 1 — Grafisches 3D-Design-Gate (VOR dem Slicen):** Nach dem Konstruieren per CAD oder Blender stoppt der Agent und zeigt dir den **interaktiven 3D-Viewer (`STAGE 1 · 3D DESIGN GATE`)** zum Drehen/Zoomen (inkl. `>45°`-Überhang-Anzeige & Stützen-Empfehlung) + 6-Ansichten-QA. Erst wenn du Form & Maße freigibst, wird geslict!
-> 2. **Freigabe 2 — Grafisches Slicer-, Stützen- & Safety-Cockpit (VOR dem Druck):** Nach dem Slicen stoppt der Agent erneut und zeigt das **grafische Slicer-Cockpit (`STAGE 2 · SLICER & SAFETY GATE`)** mit **Stützen (`ON/OFF`), Brim (`ON/OFF`), Profil, Maßen, Filament/AMS-Slot, Temperaturen, Gewicht, Druckzeit, Platten-Thumbnail und Live-Kamerabild**. Du kannst jederzeit Änderungen an Stützen/Infill verlangen — erst nach deiner Freigabe geht es zum Druckstart.
+> 2. **Freigabe 2 — Grafisches Slicer-, Stützen- & Safety-Cockpit (VOR dem Druck):** Nach dem Slicen stoppt der Agent erneut und zeigt sowohl den **3D-G-Code-Layer-Viewer (`STAGE 2 · SLICED PLATE` mit Bambu-Studio-Farben für Außen-/Innenwand, grüne Stützen, türkisen Brim, Infill & interaktivem `Layer`-Schieberegler)** als auch das **Safety-Cockpit (`STAGE 2 · SLICER & SAFETY GATE`)** mit **Stützen (`ON/OFF`), Brim (`ON/OFF`), Profil, Maßen, Filament/AMS-Slot, Temperaturen, Gewicht, Druckzeit, Platten-Thumbnail und Live-Kamerabild**. Du kannst jederzeit Änderungen an Stützen/Infill verlangen — erst nach deiner Freigabe geht es zum Druckstart.
 > 3. **Freigabe 3 — Unumgehbarer App-Dialog (`hooks.json` `PreToolUse` → `force_ask`):** [`pre_print_safety_hook.py`](plugins/bambu-lab/scripts/pre_print_safety_hook.py) prüft vor jedem `bambu_start_print` kryptografisch das `slice_sha256`-Zertifikat und die `.gcode.3mf` — manipuliert/ungeprüft wird hart blockiert (`deny`), gültig erzwingt selbst im Auto-/Turbo-Modus einen nicht cachebaren **Erlauben/Ablehnen**-Dialog in der Antigravity App (`force_ask`). Not-Stopp (`stop`, `pause`, `light_on`, `light_off`) läuft immer verzögerungsfrei (`allow`).
 
 ---
@@ -48,18 +48,22 @@ Das vollständige Benutzerhandbuch mit **allen 12 kopierfertigen Beispiel-Prompt
 
 ```text
 .
+├── LICENSE                             # Open-Source MIT-Lizenz (Stefan Rohringer)
+├── THIRD_PARTY_NOTICES.md              # Drittanbieter-Lizenzen & AGPL-3.0-Prozessgrenze
+├── SECURITY.md                         # Hardware- & Credential-Sicherheitsrichtlinie
 ├── .agents/
 │   └── plugins.json                    # Workspace-weite Auto-Erkennung des Plugins
 ├── plugins/
 │   └── bambu-lab/                      # Eigenständiges Plugin-Paket (${PLUGIN_ROOT})
-│       ├── plugin.json                 # Antigravity-v1-Manifest (hardware, MIT)
+│       ├── plugin.json                 # Antigravity-v1-Manifest (hardware, MIT, Stefan Rohringer)
 │       ├── mcp_config.json             # MCP stdio-Launcher (PYTHONDONTWRITEBYTECODE=1)
 │       ├── hooks.json                  # Fail-closed Root-PreToolUse-Hardware-Safety-Hook
 │       ├── README.md                   # Komplett-Handbuch mit 12 Beispiel-Prompts (DE/EN)
+│       ├── THIRD_PARTY_NOTICES.md      # Paketierte Drittanbieter-Hinweise
 │       ├── requirements.txt            # Fixierte CAD/OCCT/Mesh/Slicer/MCP-Abhängigkeiten
-│       ├── LICENSE                     # MIT-Lizenz
+│       ├── LICENSE                     # MIT-Lizenz (Stefan Rohringer)
 │       ├── assets/logo.svg             # Selbstständiges Vektor-Icon
-│       ├── rules/AGENTS.md             # Sicherheits- & 2-Phasen-Freigaberegeln (< 24 KB)
+│       ├── rules/AGENTS.md             # Sicherheits- & 3-Stufen-Freigaberegeln (< 24 KB)
 │       ├── scripts/
 │       │   ├── install_global.sh       # Linux/macOS-Installer (~/.gemini/config/plugins/bambu-lab)
 │       │   ├── pre_print_safety_hook.py# Reiner Stdlib PreToolUse-Hook (deny / force_ask / allow)
@@ -67,9 +71,9 @@ Das vollständige Benutzerhandbuch mit **allen 12 kopierfertigen Beispiel-Prompt
 │       │   └── bambu_runtime/          # CAD, Visual-QA, Profil-Flattener, Forensik, Transporte, UI
 │       └── skills/
 │           ├── bambu-design-to-print/  # Idee -> CAD/Blender -> QA -> Slice -> Freigabe -> Druck
-│           ├── bambu-dfm-and-slicing/  # 56 BBL-Profile, Flattener & 8-Intent-DfAM-Runbook
+│           ├── bambu-dfm-and-slicing/  # 56 Clean-Room-Profile + lokale Bambu-Studio-Profil-Erkennung
 │           └── bambu-printer-connect/  # WLAN FTPS/MQTT, Air-Gap & bambu_local_bridge.py
-├── pyproject.toml                      # Python-Abhängigkeits- & pytest-Konfiguration
+├── pyproject.toml                      # Python-Abhängigkeits- & pytest-Konfiguration (MIT)
 └── tests/
     ├── unit/                           # Unit-, Security- & Portabilitätstests (M1–M8)
     ├── integration/                    # MCP-stdio-, SEP-1865-UI- & Installer-Integrationstests
@@ -95,6 +99,8 @@ PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest tests/unit tests/integration
 PYTHONDONTWRITEBYTECODE=1 python3 -B tests/e2e/run_e2e.py
 ```
 
-## Lizenz
+## Lizenz & Sicherheit
 
-MIT — siehe [`plugins/bambu-lab/LICENSE`](plugins/bambu-lab/LICENSE).
+- **Lizenz:** Open Source unter der **[MIT License](LICENSE)** — **Copyright (c) 2026 Stefan Rohringer** (siehe auch [`plugins/bambu-lab/LICENSE`](plugins/bambu-lab/LICENSE)).
+- **Drittanbieter- & Bambu-Studio-Lizenzabgrenzung:** [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+- **Hardware- & Credential-Sicherheitsrichtlinie:** [`SECURITY.md`](SECURITY.md).

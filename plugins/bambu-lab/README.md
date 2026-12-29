@@ -325,6 +325,7 @@ rm -rf ~/.gemini/config/plugins/bambu-lab
 rm -rf ~/.local/share/antigravity-bambu-lab
 ```
 
-### Lizenz
+### Lizenz & Open-Source-Hinweise
 
-Veröffentlicht unter der [MIT License](./LICENSE).
+Veröffentlicht als Open Source unter der **[MIT License](./LICENSE)** — **Copyright (c) 2026 Stefan Rohringer**.
+Drittanbieter-Lizenzen, AGPL-3.0-Prozessgrenzen (Bambu Studio / OrcaSlicer) und Markenhinweise sind in [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md) dokumentiert.

@@ -1,6 +1,6 @@
 ---
 name: bambu-dfm-and-slicing
-description: Design-for-Additive-Manufacturing (DfAM) rules, 3-layer BBL JSON preset inheritance flattening, 8 part-intent slicing heuristics, Bambu Studio 02.08 CLI workarounds, and 10-point firma_3mf.py forensic .gcode.3mf validation across the Bambu Lab fleet.
+description: Design-for-Additive-Manufacturing (DfAM) rules, 3-layer BBL JSON preset inheritance flattening, 8 part-intent slicing heuristics, Bambu Studio 02.08 CLI workarounds, and 10-point forensic .gcode.3mf validation across the Bambu Lab fleet.
 ---
 
 # Bambu Lab DfAM, Profile Flattener & `.gcode.3mf` Forensics (`bambu-dfm-and-slicing`)

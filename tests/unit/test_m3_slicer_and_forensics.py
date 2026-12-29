@@ -257,3 +257,55 @@ out_3mf.write_bytes(buf.getvalue())
     with pytest.raises(SlicerPipelineError) as exc_bed:
         auto_slice_and_audit(cube_stl, overrides={"curr_bed_type": "Cool Plate"}, data_dir=data_dir)
     assert exc_bed.value.error_code == "UNSUPPORTED_BED_TYPE"
+
+
+def test_runtime_local_bambu_studio_profile_discovery_supplements_without_overwriting(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from bambu_runtime.slicer_pipeline import discover_local_bambu_studio_profile_dirs
+
+    fake_home = tmp_path / "fake_home"
+    local_bbl = fake_home / ".config" / "BambuStudio" / "system" / "BBL"
+    (local_bbl / "filament").mkdir(parents=True)
+    # 1) New local Bambu Studio preset not in bundled clean-room defaults
+    (local_bbl / "filament" / "Bambu PC FR @BBL P2S.json").write_text(
+        json.dumps(
+            {
+                "type": "filament",
+                "name": "Bambu PC FR @BBL P2S",
+                "instantiation": "true",
+                "filament_type": ["PC"],
+                "filament_density": ["1.20"],
+                "nozzle_temperature": ["270"],
+            }
+        ),
+        encoding="utf-8",
+    )
+    # 2) Colliding preset name must NOT overwrite our bundled clean-room preset (`overwrite=False`)
+    (local_bbl / "filament" / "Bambu PLA Basic @BBL P2S.json").write_text(
+        json.dumps(
+            {
+                "type": "filament",
+                "name": "Bambu PLA Basic @BBL P2S",
+                "instantiation": "true",
+                "filament_density": ["9.99"],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setenv("HOME", str(fake_home))
+    monkeypatch.delenv("BAMBU_PROFILES_ROOT", raising=False)
+
+    discovered = discover_local_bambu_studio_profile_dirs()
+    assert local_bbl.resolve() in discovered
+
+    idx = BblProfileIndex(get_bundled_bbl_profiles_dir())
+    flat_pc = idx.flatten("filament", "Bambu PC FR @BBL P2S")
+    assert flat_pc["filament_type"] == ["PC"]
+    assert flat_pc["nozzle_temperature"] == ["270"]
+
+    flat_pla = idx.flatten("filament", "Bambu PLA Basic @BBL P2S")
+    assert float(flat_pla["filament_density"][0]) == pytest.approx(1.26)
+

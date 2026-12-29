@@ -41,7 +41,7 @@ These rules govern every 3D modeling, slicing, preview, and Bambu Lab printer op
 - **Always slice via `bambu_auto_slice_and_audit`**:
   - Flattens 3-layer `inherits` -> `include` -> leaf BBL JSON profiles prior to CLI slicing, preventing the Bambu Studio `02.08` CLI profile-inheritance bug (`density=0`, `200x200` fallback bed, missing machine G-code templates, and `#9699` double-quote `compatible_printers`).
   - Applies 8-archetype part-intent rules (`draft`, `standard`, `structural`, `fine_detail`, `flexible_tpu`, `high_temp_engineering`, `watertight_container`, `multi_color_batch`).
-  - Runs the 10-point `firma_3mf.py`-grade `.gcode.3mf` forensic audit: ZIP structure, `plate_1.gcode` MD5 integrity, `value=""...""` XML sanitization, empty-`weight` fallback (`used_m * 2.40528 * density`), `printer_model_id` & nozzle match, `outside == "false"` & Z/bed bounds, manifold & mass-flow plausibility (`2–60 g/h`), thermal safety bounds, and `Metadata/plate_1.png` (`512x512`) thumbnail backfill.
+  - Runs the 10-point `.gcode.3mf` forensic audit: ZIP structure, `plate_1.gcode` MD5 integrity, `value=""...""` XML sanitization, empty-`weight` fallback (`used_m * 2.40528 * density`), `printer_model_id` & nozzle match, `outside == "false"` & Z/bed bounds, manifold & mass-flow plausibility (`2–60 g/h`), thermal safety bounds, and `Metadata/plate_1.png` (`512x512`) thumbnail backfill.
   - Emits a cryptographic `ForensicSliceReceipt` (`slice_sha256`) at `${PLUGIN_DATA}/receipts/<slice_sha256>.json`.
 
 ## 5. Zero-CDN Graphical Cockpit & 3-Stage Human-in-the-Loop Hardware Safety Gate
@@ -58,4 +58,4 @@ These rules govern every 3D modeling, slicing, preview, and Bambu Lab printer op
 
 ## 6. Empirical Print Outcome Calibration (`gedruckt`)
 
-- When the user reports physical print results (including `firma.sh` shorthand such as `gedruckt P007 ok 41g 1h50` or `gedruckt P007 fehl 41g 1h50`), call `bambu_record_print_outcome` to persist the outcome to `${PLUGIN_DATA}/print_history.jsonl`, update empirical weight/time calibration factors, and provide concrete CAD or slicer remediation guidance on failures.
+- When the user reports physical print results (including CLI shorthand such as `gedruckt PART01 ok 41g 1h50` or `gedruckt PART01 fehl 41g 1h50`), call `bambu_record_print_outcome` to persist the outcome to `${PLUGIN_DATA}/print_history.jsonl`, update empirical weight/time calibration factors, and provide concrete CAD or slicer remediation guidance on failures.

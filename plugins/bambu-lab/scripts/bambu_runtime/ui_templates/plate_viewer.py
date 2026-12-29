@@ -107,6 +107,149 @@ def _build_default_demo_cube_b64() -> str:
     return _encode_mesh_to_viewer_b64(box)
 
 
+def _classify_bambu_gcode_feature(type_comment: str) -> int:
+    """Map G-code `; TYPE:` comment to Bambu-Studio-style color index (0=OuterWall, 1=InnerWall, 2=Support, 3=Brim, 4=Infill)."""
+    low = type_comment.strip().lower()
+    if "support" in low:
+        return 2
+    if "brim" in low or "skirt" in low:
+        return 3
+    if "outer" in low or "overhang" in low or "perimeter" in low:
+        return 0
+    if "inner" in low or "wall" in low:
+        return 1
+    return 4
+
+
+def _extract_gcode_toolpaths_from_3mf(
+    gcode_3mf_path: Path,
+    *,
+    max_segments: int = 2200,
+) -> tuple[list[list[float | int]], int]:
+    """Clean-room parser extracting 3D extrusion segments `[x0,y0,z0,x1,y1,z1,layer,type]` from `Metadata/plate_*.gcode`."""
+    import zipfile
+
+    if not gcode_3mf_path.is_file():
+        return [], 0
+    raw_gcode = ""
+    try:
+        with zipfile.ZipFile(gcode_3mf_path, "r") as zf:
+            gcode_members = sorted(
+                n for n in zf.namelist() if n.lower().startswith("metadata/plate_") and n.lower().endswith(".gcode")
+            )
+            if not gcode_members:
+                return [], 0
+            raw_gcode = zf.read(gcode_members[0]).decode("utf-8", errors="ignore")
+    except Exception:
+        return [], 0
+
+    cur_x = 128.0
+    cur_y = 128.0
+    cur_z = 0.2
+    cur_e = 0.0
+    rel_e = True
+    feat_code = 0
+    layer_idx = 0
+    last_ext_z = -1.0
+    raw_segs: list[list[float | int]] = []
+
+    for line in raw_gcode.splitlines():
+        s = line.strip()
+        if not s:
+            continue
+        if s.startswith(";"):
+            up = s[1:].strip()
+            low = up.lower()
+            if low.startswith("type:"):
+                feat_code = _classify_bambu_gcode_feature(up[5:])
+            elif low.startswith("change_layer") or low.startswith("layer_change"):
+                layer_idx += 1
+            continue
+        code_part = s.split(";", 1)[0].strip()
+        if not code_part:
+            continue
+        tokens = code_part.split()
+        cmd = tokens[0].upper()
+        if cmd == "M82":
+            rel_e = False
+            continue
+        if cmd == "M83":
+            rel_e = True
+            continue
+        if cmd == "G92":
+            for tok in tokens[1:]:
+                if tok[:1].upper() == "E":
+                    try:
+                        cur_e = float(tok[1:])
+                    except ValueError:
+                        pass
+            continue
+        if cmd not in ("G0", "G1"):
+            continue
+
+        nx, ny, nz = cur_x, cur_y, cur_z
+        de = 0.0
+        has_xy = False
+        for tok in tokens[1:]:
+            axis = tok[:1].upper()
+            try:
+                val = float(tok[1:])
+            except ValueError:
+                continue
+            if axis == "X":
+                nx = val
+                has_xy = True
+            elif axis == "Y":
+                ny = val
+                has_xy = True
+            elif axis == "Z":
+                nz = val
+            elif axis == "E":
+                if rel_e:
+                    de = val
+                else:
+                    de = val - cur_e
+                    cur_e = val
+
+        # Ignore front-edge purge line at Y < 6 mm when building 3D part preview
+        if de > 0.0001 and has_xy and not (cur_y < 6.0 and ny < 6.0 and nz <= 0.4):
+            if last_ext_z < 0.0:
+                last_ext_z = nz
+                if layer_idx == 0:
+                    layer_idx = 1
+            elif nz > last_ext_z + 0.03:
+                layer_idx += 1
+                last_ext_z = nz
+            seg_len = ((nx - cur_x) ** 2 + (ny - cur_y) ** 2 + (nz - cur_z) ** 2) ** 0.5
+            if seg_len >= 0.25:
+                raw_segs.append(
+                    [
+                        round(cur_x, 2),
+                        round(cur_y, 2),
+                        round(cur_z, 2),
+                        round(nx, 2),
+                        round(ny, 2),
+                        round(nz, 2),
+                        max(1, layer_idx),
+                        feat_code,
+                    ]
+                )
+        cur_x, cur_y, cur_z = nx, ny, nz
+
+    total_layers = max((int(seg[6]) for seg in raw_segs), default=0)
+    if len(raw_segs) > max_segments:
+        stride = max(1, len(raw_segs) // max_segments)
+        # Always preserve support (2) and brim (3) visibility when striding dense models
+        sampled: list[list[float | int]] = []
+        for idx, seg in enumerate(raw_segs):
+            if idx % stride == 0 or (seg[7] in (2, 3) and idx % max(1, stride // 2) == 0):
+                sampled.append(seg)
+            if len(sampled) >= max_segments:
+                break
+        raw_segs = sampled
+    return raw_segs, total_layers
+
+
 def render_plate_viewer_3d_html(
     *,
     model_artifact_json: dict[str, Any] | None = None,
@@ -126,6 +269,8 @@ def render_plate_viewer_3d_html(
     stage_badge = "STAGE 1 · 3D DESIGN GATE"
     supports_badge = "Supports: Auto"
     brim_badge = "Brim: Auto"
+    toolpaths: list[list[float | int]] = []
+    layer_count = 0
 
     if model_artifact_json is not None:
         if not isinstance(model_artifact_json, dict):
@@ -166,17 +311,19 @@ def render_plate_viewer_3d_html(
     elif slice_sha256 is not None and str(slice_sha256).strip():
         receipt = load_verified_receipt(slice_sha256, data_dir=data_dir)
         stage_badge = "STAGE 2 · SLICED PLATE"
-        part_name = Path(receipt.gcode_3mf_path).name
+        gcode_path = Path(receipt.gcode_3mf_path)
+        part_name = gcode_path.name
         printer_model = receipt.printer_model
         bbox_mm = [round(float(x), 2) for x in receipt.bbox_mm]
         supports_badge = "Supports: ON" if receipt.support_used else "Supports: OFF"
         brim_badge = "Brim: ON" if receipt.brim_used else "Brim: OFF"
-        parts_3mf, _ = read_3mf_parts(Path(receipt.gcode_3mf_path))
+        parts_3mf, _ = read_3mf_parts(gcode_path)
         comb = trimesh.util.concatenate([p.mesh for p in parts_3mf])
         quantity = len(parts_3mf)
         watertight = bool(comb.is_watertight)
         passed_qa = bool(receipt.checks_passed)
         viewer_b64 = _encode_mesh_to_viewer_b64(comb)
+        toolpaths, layer_count = _extract_gcode_toolpaths_from_3mf(gcode_path)
 
     elif allow_demo_fallback:
         viewer_b64 = _build_default_demo_cube_b64()
@@ -212,10 +359,35 @@ def render_plate_viewer_3d_html(
             "overhangRatio": overhang_ratio,
             "partName": str(part_name),
             "printerModel": str(canonical_printer),
+            "toolpaths": toolpaths,
+            "layerCount": layer_count,
         },
         data_dir=data_dir,
     )
     state_json = safe_json_for_inline_script(viewer_state)
+    toolpath_btn_html = (
+        '<button type="button" data-toggle="toolpaths" id="btn-toolpaths" '
+        'class="px-2 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] font-medium">G-Code</button>'
+        if toolpaths
+        else ""
+    )
+    legend_badge_html = (
+        '<span id="gcode-legend" class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] font-mono">'
+        '<span style="color:#ff7832">&#9632;</span>Wall '
+        '<span style="color:#22c55e">&#9632;</span>Support '
+        '<span style="color:#06b6d4">&#9632;</span>Brim '
+        '<span style="color:#ef4444">&#9632;</span>Infill'
+        "</span>"
+        if toolpaths
+        else ""
+    )
+    layer_slider_html = (
+        f'<label class="flex items-center gap-1.5 font-mono text-xs">Layer '
+        f'<input type="range" id="layer-slider" min="1" max="{max(1, layer_count)}" value="{max(1, layer_count)}" class="w-24 accent-[var(--primary)]" />'
+        f'<span id="layer-val" class="tabular-nums">{layer_count}/{layer_count}</span></label>'
+        if toolpaths and layer_count > 0
+        else '<span>Drag to orbit · Scroll to zoom · Overhang highlights &gt;45° faces</span>'
+    )
 
     html_doc = f"""<!DOCTYPE html>
 <html lang="en">
@@ -239,6 +411,7 @@ def render_plate_viewer_3d_html(
         <button type="button" data-view="front" class="view-btn px-2 py-0.5 rounded border border-[var(--card-border)]">Front</button>
         <button type="button" data-toggle="overhang" id="btn-overhang" class="px-2 py-0.5 rounded border border-[var(--card-border)]">Overhang</button>
         <button type="button" data-toggle="wireframe" id="btn-wire" class="px-2 py-0.5 rounded border border-[var(--card-border)]">Wireframe</button>
+        {toolpath_btn_html}
       </div>
     </div>
 
@@ -247,6 +420,7 @@ def render_plate_viewer_3d_html(
       <div class="absolute top-1.5 left-2 right-2 flex flex-wrap items-center gap-1.5 pointer-events-none text-xs">
         <span class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] font-mono">{html.escape(supports_badge)}</span>
         <span class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] font-mono">{html.escape(brim_badge)}</span>
+        {legend_badge_html}
       </div>
       <div class="absolute bottom-1.5 left-2 right-2 flex flex-wrap items-center justify-between gap-2 pointer-events-none text-xs">
         <span class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] font-mono tabular-nums" id="bed-badge">{safe_printer} ({html.escape(bed_label)})</span>
@@ -255,7 +429,7 @@ def render_plate_viewer_3d_html(
     </div>
 
     <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
-      <span>Drag to orbit · Scroll to zoom · Overhang highlights &gt;45° faces</span>
+      {layer_slider_html}
       <span id="tri-readout" class="font-mono tabular-nums">Loading mesh…</span>
     </div>
   </div>
@@ -266,9 +440,12 @@ def render_plate_viewer_3d_html(
     const canvas = document.getElementById("plate-canvas");
     const ctx = canvas.getContext("2d");
     const triReadout = document.getElementById("tri-readout");
+    const FEATURE_COLORS = ["#ff7832", "#f59e0b", "#22c55e", "#06b6d4", "#ef4444"];
 
     let yaw = -0.68, pitch = 0.56, zoom = 1.0;
     let showOverhang = false, showWireframe = false;
+    let showToolpaths = Array.isArray(STATE.toolpaths) && STATE.toolpaths.length > 0;
+    let maxLayer = STATE.layerCount || 999999;
     let dragging = false, lastX = 0, lastY = 0;
     let triangles = [];
     let meshCenter = [128, 128, 10];
@@ -364,7 +541,7 @@ def render_plate_viewer_3d_html(
       const dpr = window.devicePixelRatio || 1;
       const rect = canvas.getBoundingClientRect();
       const w = Math.max(320, rect.width || 720);
-      const h = 288;
+      const h = 280;
       if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {{
         canvas.width = Math.round(w * dpr);
         canvas.height = Math.round(h * dpr);
@@ -404,6 +581,7 @@ def render_plate_viewer_3d_html(
       ctx.strokeStyle = "#ef4444"; ctx.beginPath(); ctx.moveTo(o0[0], o0[1]); ctx.lineTo(ox[0], ox[1]); ctx.stroke();
       ctx.strokeStyle = "#22c55e"; ctx.beginPath(); ctx.moveTo(o0[0], o0[1]); ctx.lineTo(oy[0], oy[1]); ctx.stroke();
 
+      const hasActiveToolpaths = showToolpaths && Array.isArray(STATE.toolpaths) && STATE.toolpaths.length > 0;
       const projected = [];
       for (let i = 0; i < triangles.length; i++) {{
         const t = triangles[i];
@@ -425,7 +603,13 @@ def render_plate_viewer_3d_html(
         ctx.lineTo(f.p2[0], f.p2[1]);
         ctx.closePath();
 
-        if (!showWireframe) {{
+        if (hasActiveToolpaths) {{
+          ctx.fillStyle = isOverhang ? "rgba(239,68,68,0.14)" : (isLight ? "rgba(15,23,42,0.06)" : "rgba(148,163,184,0.08)");
+          ctx.fill();
+          ctx.strokeStyle = isOverhang ? "rgba(239,68,68,0.35)" : (isLight ? "rgba(15,23,42,0.12)" : "rgba(148,163,184,0.14)");
+          ctx.lineWidth = 0.35;
+          ctx.stroke();
+        }} else if (!showWireframe) {{
           if (isOverhang) {{
             ctx.fillStyle = `rgb(${{Math.round(235 * shade)}}, ${{Math.round(68 * shade)}}, ${{Math.round(52 * shade)}})`;
           }} else {{
@@ -441,11 +625,37 @@ def render_plate_viewer_3d_html(
           ctx.stroke();
         }}
       }}
+
+      if (hasActiveToolpaths) {{
+        const segs = [];
+        for (let i = 0; i < STATE.toolpaths.length; i++) {{
+          const s = STATE.toolpaths[i];
+          if (s[6] > maxLayer) continue;
+          const a = projectPoint([s[0], s[1], s[2]], w, h);
+          const b = projectPoint([s[3], s[4], s[5]], w, h);
+          segs.push({{ a, b, lyr: s[6], ftype: s[7], depth: (a[2] + b[2]) * 0.5 }});
+        }}
+        segs.sort((u, v) => v.depth - u.depth);
+        ctx.lineCap = "round";
+        for (let i = 0; i < segs.length; i++) {{
+          const g = segs[i];
+          ctx.strokeStyle = FEATURE_COLORS[g.ftype] || "#ff7832";
+          ctx.lineWidth = (g.lyr === maxLayer) ? 1.85 : 1.25;
+          ctx.beginPath();
+          ctx.moveTo(g.a[0], g.a[1]);
+          ctx.lineTo(g.b[0], g.b[1]);
+          ctx.stroke();
+        }}
+      }}
     }}
 
     function reloadMesh() {{
       triangles = decodeBinaryStlB64(STATE.meshB64);
-      triReadout.textContent = `${{triangles.length}} tris`;
+      if (Array.isArray(STATE.toolpaths) && STATE.toolpaths.length > 0) {{
+        triReadout.textContent = `${{STATE.toolpaths.length}} paths · ${{triangles.length}} tris`;
+      }} else {{
+        triReadout.textContent = `${{triangles.length}} tris`;
+      }}
       draw();
     }}
 
@@ -487,6 +697,31 @@ def render_plate_viewer_3d_html(
       e.currentTarget.classList.toggle("bg-[var(--card)]", showWireframe);
       draw();
     }});
+    const btnToolpaths = document.getElementById("btn-toolpaths");
+    if (btnToolpaths) {{
+      btnToolpaths.addEventListener("click", (e) => {{
+        showToolpaths = !showToolpaths;
+        e.currentTarget.classList.toggle("bg-[var(--card)]", showToolpaths);
+        const leg = document.getElementById("gcode-legend");
+        if (leg) leg.style.display = showToolpaths ? "" : "none";
+        draw();
+      }});
+    }}
+    const layerSlider = document.getElementById("layer-slider");
+    if (layerSlider) {{
+      layerSlider.addEventListener("input", (e) => {{
+        maxLayer = parseInt(e.target.value, 10) || 1;
+        const lv = document.getElementById("layer-val");
+        if (lv) lv.textContent = `${{maxLayer}}/${{STATE.layerCount}}`;
+        if (!showToolpaths) {{
+          showToolpaths = true;
+          if (btnToolpaths) btnToolpaths.classList.add("bg-[var(--card)]");
+          const leg = document.getElementById("gcode-legend");
+          if (leg) leg.style.display = "";
+        }}
+        draw();
+      }});
+    }}
 
     window.addEventListener("resize", draw);
     window.addEventListener("themechange", draw);

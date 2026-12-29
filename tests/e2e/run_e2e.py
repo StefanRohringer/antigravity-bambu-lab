@@ -1621,12 +1621,12 @@ def _self_test_ast_scanner() -> None:
     bad_cases: list[tuple[str, str]] = [
         (
             "test_sys_path_insert.py",
-            "import sys\nsys.path.insert(0, '/home/antigravity/plugins/bambu-lab/scripts/bambu_runtime')\n"
+            "import sys\nsys.path.insert(0, '/workspace/plugins/bambu-lab/scripts/bambu_runtime')\n"
             "def test_x():\n    x = 1\n    assert x == 1\n",
         ),
         (
             "test_sys_path_append.py",
-            "import sys\nsys.path.append('/home/antigravity/plugins/bambu-lab')\n"
+            "import sys\nsys.path.append('/workspace/plugins/bambu-lab')\n"
             "def test_x():\n    x = 1\n    assert x == 1\n",
         ),
         (
@@ -1652,7 +1652,7 @@ def _self_test_ast_scanner() -> None:
         (
             "test_spec_from_file.py",
             "from importlib.util import spec_from_file_location\n"
-            "spec_from_file_location('m', '/home/antigravity/plugins/bambu-lab/scripts/pre_print_safety_hook.py')\n"
+            "spec_from_file_location('m', '/workspace/plugins/bambu-lab/scripts/pre_print_safety_hook.py')\n"
             "def test_x():\n    x = 1\n    assert x == 1\n",
         ),
         (

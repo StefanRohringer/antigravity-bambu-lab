@@ -7,7 +7,7 @@
   "description": "Design in parametric CAD or Blender, run 10-point printability and 6-panel visual QA, slice with flattened Bambu Lab P2S and fleet profiles into forensically verified .gcode.3mf plates, preview in an offline 3D viewer, and print safely via LAN FTPS/MQTT, Local Bridge, or Air-Gap 3MF export.",
   "logo": "assets/logo.svg",
   "author": {
-    "name": "Antigravity Bambu Lab Studio"
+    "name": "Stefan Rohringer"
   },
   "license": "MIT",
   "disabled": false,

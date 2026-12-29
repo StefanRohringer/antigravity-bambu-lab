@@ -677,7 +677,7 @@ def export_offline_3mf_bundle(
     *,
     data_dir: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Export verified `<part_id>_v<version>.gcode.3mf` (+ `.stl`) into `druckdateien/` (`firma.py` handoff layout)."""
+    """Export verified `<part_id>_v<version>.gcode.3mf` (+ `.stl`) into `druckdateien/` (Air-Gap handoff layout)."""
     if not isinstance(part_id, str) or not part_id.strip():
         raise TransportError("INVALID_PART_ID", "`part_id` must be a non-empty identifier (e.g. 'P007').")
     clean_pid = part_id.strip()

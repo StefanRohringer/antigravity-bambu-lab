@@ -545,7 +545,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     },
     {
         "name": "bambu_auto_slice_and_audit",
-        "description": "Flatten 3-layer BBL JSON presets, apply 8-intent slicing heuristics, slice to .gcode.3mf, run 10-point firma_3mf forensic checks, and seal a cryptographic ForensicSliceReceipt (slice_sha256).",
+        "description": "Flatten 3-layer BBL JSON presets, apply 8-intent slicing heuristics, slice to .gcode.3mf, run 10-point 3MF forensic checks, and seal a cryptographic ForensicSliceReceipt (slice_sha256).",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -660,7 +660,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     },
     {
         "name": "bambu_export_offline_3mf",
-        "description": "Export a verified .gcode.3mf (+ .stl) into druckdateien/<part_id>_v<version>.gcode.3mf for Air-Gap / firma.py handoff with optional Google Drive upload.",
+        "description": "Export a verified .gcode.3mf (+ .stl) into druckdateien/<part_id>_v<version>.gcode.3mf for Air-Gap / local Bambu Studio handoff with optional Google Drive upload.",
         "inputSchema": {
             "type": "object",
             "properties": {

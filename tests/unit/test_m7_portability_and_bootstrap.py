@@ -94,9 +94,9 @@ def test_m7_zero_hardcoded_devbox_paths_and_standalone_package_files() -> None:
     forbidden_plugin_tokens = (
         "/".join(("", "home", "antigravity")),
         "/".join(("", "opt", "pyenv")),
-        "/".join(("", "home", "linux-pc")),
         "." + "agents/" + "team" + "work",
     )
+    hardcoded_home_re = re.compile(r"/home/[A-Za-z0-9_.-]+/")
     for file_path in sorted(PLUGIN_ROOT.rglob("*")):
         if not file_path.is_file():
             continue
@@ -104,6 +104,7 @@ def test_m7_zero_hardcoded_devbox_paths_and_standalone_package_files() -> None:
         text = raw_bytes.decode("utf-8", errors="ignore")
         for tok in forbidden_plugin_tokens:
             assert tok not in text, f"Forbidden machine-specific token {tok!r} found in {file_path}"
+        assert not hardcoded_home_re.search(text), f"Forbidden hardcoded /home/<user>/ path found in {file_path}"
 
     forbidden_test_tokens = (
         "/".join(("", "home", "antigravity")),
@@ -147,6 +148,7 @@ def test_m7_zero_hardcoded_devbox_paths_and_standalone_package_files() -> None:
 
     lic_txt = license_file.read_text(encoding="utf-8")
     assert "MIT License" in lic_txt
+    assert "Stefan Rohringer" in lic_txt
     assert "Permission is hereby granted, free of charge" in lic_txt
 
     rules_txt = rules_md.read_text(encoding="utf-8")

@@ -1,4 +1,4 @@
-"""10-point `firma_3mf.py`-grade `.gcode.3mf` forensic validator, `02.08` workarounds, and `auto_slice_and_audit`."""
+"""10-point `.gcode.3mf` forensic validator, Bambu Studio `02.08` workarounds, and `auto_slice_and_audit`."""
 
 from __future__ import annotations
 

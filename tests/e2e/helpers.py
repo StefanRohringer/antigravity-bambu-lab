@@ -3,7 +3,7 @@
 STRICT INVARIANTS:
 - Zero ``bambu_runtime`` or internal plugin imports.
 - Zero third-party Python package imports (100% Python 3.12 stdlib so this module loads
-  identically under ``/opt/pipx/venvs/pytest/bin/python`` and ``/opt/pyenv/shims/python3``).
+  identically under any isolated pytest runner and host Python 3.12 interpreter).
 """
 
 from __future__ import annotations

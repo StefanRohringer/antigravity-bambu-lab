@@ -762,7 +762,7 @@ def format_duration_s(seconds: int | float) -> str:
 
 
 def parse_weight_grams(val: Any) -> Any:
-    """Parse float/int or firma.sh style '41g' / '41,5 g' weight string into finite float grams."""
+    """Parse float/int or compact '41g' / '41,5 g' weight string into finite float grams."""
     if val is None:
         return None
     if _is_bool_like(val):
@@ -796,7 +796,7 @@ def parse_weight_grams(val: Any) -> Any:
 
 
 def parse_duration_seconds(val: str | int | float | None) -> int | None:
-    """Parse firma.sh / natural duration ('1h50', '0h35', '1h 50m', '45m', '90s', '01:50', or minutes float) to seconds."""
+    """Parse compact / natural duration ('1h50', '0h35', '1h 50m', '45m', '90s', '01:50', or minutes float) to seconds."""
     if val is None:
         return None
     if _is_bool_like(val):

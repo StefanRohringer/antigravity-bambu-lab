@@ -49,7 +49,7 @@ For remote sessions using `bambu_local_bridge.py`:
    - Expose `127.0.0.1:18880` over Tailscale / Cloudflare Tunnel / SSH reverse tunnel and configure:
      `bambu_configure_printer(transport_mode="local_bridge", bridge_url="https://...", bridge_token_env="BAMBU_BRIDGE_TOKEN")`.
 
-3. **`offline_3mf` (Air-Gap / `firma.py` File Handoff)**:
+3. **`offline_3mf` (Air-Gap / Local Bambu Studio File Handoff)**:
    - Zero network traffic to the printer; `bambu_export_offline_3mf` or `bambu_start_print` exports verified `<part_id>_v<version>.gcode.3mf` + `<part_id>_v<version>.stl` into `${PLUGIN_DATA}/druckdateien/` (and optionally uploads via `gdrive` when `upload_gdrive_folder_id` is supplied).
 
 ## Hardware Safety Controls (`bambu_control_print`)

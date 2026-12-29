@@ -18,6 +18,35 @@ _MAX_INHERIT_DEPTH = 32
 _VIRTUAL_NOZZLE_RE = re.compile(r"^(.*?)\s+(0\.[2468])\s+nozzle$", re.IGNORECASE)
 
 
+def discover_local_bambu_studio_profile_dirs() -> list[Path]:
+    """Discover locally installed Bambu Studio / OrcaSlicer `BBL` profile directories at runtime (zero AGPL redistribution)."""
+    home = Path.home()
+    candidates = (
+        home / ".config" / "BambuStudio" / "system" / "BBL",
+        home / ".var" / "app" / "com.bambulab.BambuStudio" / "config" / "BambuStudio" / "system" / "BBL",
+        home / "Library" / "Application Support" / "BambuStudio" / "system" / "BBL",
+        Path("/Applications/BambuStudio.app/Contents/Resources/profiles/BBL"),
+        Path("/Applications/Bambu Studio.app/Contents/Resources/profiles/BBL"),
+        home / "Applications" / "BambuStudio.app" / "Contents" / "Resources" / "profiles" / "BBL",
+        home / "Applications" / "Bambu Studio.app" / "Contents" / "Resources" / "profiles" / "BBL",
+        home / ".config" / "OrcaSlicer" / "system" / "BBL",
+        home / "Library" / "Application Support" / "OrcaSlicer" / "system" / "BBL",
+        Path("/Applications/OrcaSlicer.app/Contents/Resources/profiles/BBL"),
+    )
+    found: list[Path] = []
+    seen: set[Path] = set()
+    for cand in candidates:
+        try:
+            if cand.is_dir() and not cand.is_symlink():
+                resolved = cand.resolve(strict=False)
+                if resolved not in seen:
+                    seen.add(resolved)
+                    found.append(resolved)
+        except OSError:
+            continue
+    return found
+
+
 def get_bundled_bbl_profiles_dir(plugin_root: Path | None = None) -> Path:
     """Locate the BBL JSON preset root (`BAMBU_PROFILES_ROOT` override or bundled skill resources)."""
     env_override = _clean_path_value(os.environ.get("BAMBU_PROFILES_ROOT"))
@@ -40,9 +69,9 @@ class BblProfileIndex:
         self.by_category: dict[str, dict[str, dict[str, Any]]] = {cat: {} for cat in PROFILE_CATEGORIES}
         self._load_all()
 
-    def _load_all(self) -> None:
+    def _index_directory(self, base_dir: Path, *, overwrite: bool) -> None:
         for cat in PROFILE_CATEGORIES:
-            cat_dir = self.profiles_root / cat
+            cat_dir = base_dir / cat
             if not cat_dir.is_dir():
                 continue
             for json_path in sorted(cat_dir.rglob("*.json")):
@@ -53,10 +82,18 @@ class BblProfileIndex:
                 if not isinstance(doc, dict):
                     continue
                 name = str(doc.get("name") or json_path.stem).strip()
-                if name:
+                if name and (overwrite or name not in self.by_category[cat]):
                     self.by_category[cat][name] = doc
                 if json_path.stem not in self.by_category[cat]:
                     self.by_category[cat][json_path.stem] = doc
+
+    def _load_all(self) -> None:
+        self._index_directory(self.profiles_root, overwrite=True)
+        # Supplement clean-room bundled defaults with any locally installed Bambu Studio / OrcaSlicer presets at runtime
+        if not _clean_path_value(os.environ.get("BAMBU_PROFILES_ROOT")):
+            for extra_root in discover_local_bambu_studio_profile_dirs():
+                if extra_root != self.profiles_root.resolve(strict=False):
+                    self._index_directory(extra_root, overwrite=False)
 
     def resolve_preset_name(self, category: str, requested_name: str) -> str:
         """Resolve exact or case-insensitive preset name within `category` or raise SlicerPipelineError."""

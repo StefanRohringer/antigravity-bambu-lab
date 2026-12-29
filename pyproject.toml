@@ -2,6 +2,10 @@
 name = "antigravity-bambu-lab-workspace"
 version = "0.1.0"
 description = "Native Antigravity Plugin connecting 3D CAD/Blender design, 10-point printability & 3MF forensic QA, headless slicing, zero-CDN 3D preview, and Bambu Lab printers."
+license = { text = "MIT" }
+authors = [
+    { name = "Stefan Rohringer" },
+]
 requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2.10.0",
