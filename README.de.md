@@ -7,7 +7,7 @@ Dieses Repository entwickelt, paketiert und testet **`bambu-lab`** (`v1.3.0`) 鈥
 
 - **Vollst盲ndiges Benutzerhandbuch (12 kopierfertige Beispiel-Prompts):** **[`docs/USER_GUIDE.de.md`](docs/USER_GUIDE.de.md)** ([English](docs/USER_GUIDE.md))
 - **Versionshistorie & Changelog:** **[`CHANGELOG.de.md`](CHANGELOG.de.md)** ([English](CHANGELOG.md)) 路 **[`VERSION`](VERSION)**
-- **Sicherheit & Entwicklung:** **[`SECURITY.de.md`](SECURITY.de.md)** ([English](SECURITY.md)) 路 **[`CONTRIBUTING.de.md`](CONTRIBUTING.de.md)** ([English](CONTRIBUTING.md))
+- **Sicherheit, Datenschutz & Entwicklung:** **[`SECURITY.de.md`](SECURITY.de.md)** ([English](SECURITY.md)) 路 **[`PRIVACY.de.md`](PRIVACY.de.md)** ([English](PRIVACY.md)) 路 **[`CONTRIBUTING.de.md`](CONTRIBUTING.de.md)** ([English](CONTRIBUTING.md))
 
 ---
 

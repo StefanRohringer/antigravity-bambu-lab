@@ -7,7 +7,7 @@
 
 - **Full User Manual & 12 Copy-Paste Example Prompts:** **[`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)** ([Deutsch](docs/USER_GUIDE.de.md))
 - **Release History & Versioning:** **[`CHANGELOG.md`](CHANGELOG.md)** ([Deutsch](CHANGELOG.de.md)) · **[`VERSION`](VERSION)**
-- **Security & Contributing:** **[`SECURITY.md`](SECURITY.md)** ([Deutsch](SECURITY.de.md)) · **[`CONTRIBUTING.md`](CONTRIBUTING.md)** ([Deutsch](CONTRIBUTING.de.md))
+- **Security, Privacy & Contributing:** **[`SECURITY.md`](SECURITY.md)** ([Deutsch](SECURITY.de.md)) · **[`PRIVACY.md`](PRIVACY.md)** ([Deutsch](PRIVACY.de.md)) · **[`CONTRIBUTING.md`](CONTRIBUTING.md)** ([Deutsch](CONTRIBUTING.de.md))
 
 ---
 
