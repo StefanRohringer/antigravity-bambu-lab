@@ -107,8 +107,8 @@ Supported installer flags:
   1. **Zero Chat Plaintext & Zero App Restart (`prompt_access_code_gui=True`):** You **never** type the Access Code as a chat message. Calling `bambu_configure_printer(..., prompt_access_code_gui=True)` opens a masked native OS password dialog (`zenity` / `kdialog` / `tkinter` on Linux, `osascript` on macOS, or `127.0.0.1` one-time browser vault) — or run `python3 -B ~/.gemini/config/plugins/bambu-lab/scripts/bambu_mcp_server.py --set-access-code` in your terminal.
   2. **Encrypted Local Vault (`0600` Fernet):** Encrypted locally with **Fernet (`AES-128-CBC + HMAC-SHA256`)** under owner-only `0600` permissions in `~/.gemini/antigravity/plugin_data/bambu-lab/secrets/` (`[REDACTED]` in all outputs) — **active immediately in the running chat with zero Antigravity App restart**.
   3. **Regenerate / Revoke Anytime on the Printer Touchscreen:** Tap **Refresh** next to the Access Code on your Bambu printer anytime — old codes are revoked immediately, and `bambu_configure_printer(rotate_access_code=True, prompt_access_code_gui=True)` updates the vault in-place while preserving your IP and printer profile.
-- **Stick-Less P2S eMMC / Cloud Mode Handoff (`offline_3mf` — Bambu Studio & Bambu Connect):**
-  To keep Bambu Cloud / *Bambu Handy* active or print to the P2S internal eMMC without a USB flash drive, `bambu_export_offline_3mf` exports verified `.gcode.3mf` plates into `${PLUGIN_DATA}/druckdateien/` and supports both **`open_in_bambu_studio=True`** (Linux & macOS) and the official **`bambu-connect://import-file?path=...&name=...&version=1.0.0`** URL scheme (`bambu_connect_url` / **`open_in_bambu_connect=True`** on macOS 13+).
+- **Stick-Less P2S eMMC / Cloud Mode Handoff (`offline_3mf` — Open Directly in Bambu Studio / Bambu Connect from Chat):**
+  You never have to type `open_in_bambu_studio=True` or edit config files — simply say in plain chat *"Open the finished sliced file directly in Bambu Studio now!"* (either spontaneously at Stage 2 or upfront in your first prompt). The agent exports the verified `.gcode.3mf` (+ `.stl`) into `${PLUGIN_DATA}/druckdateien/` and automatically launches your desktop Bambu Studio window (`open_in_bambu_studio=True` on Linux & macOS) or official Bambu Connect (`bambu-connect://import-file?path=...&name=...&version=1.0.0` on macOS 13+).
 - **Antigravity Mobile (Android & iOS) via Remote Control:**
   Pair your home PC's Antigravity Desktop App or `agy --hub` with **Remote Control** to design parts from your phone, inspect interactive 3D G-code layer previews and 1080p live camera snapshots in Mobile *Interactive Artifact Preview*, and approve Stage 3 `force_ask` print prompts from the *Needs you* push notification queue.
 
@@ -196,11 +196,22 @@ Part #202 detached from the build plate — pause the print immediately and skip
 STOP! Abort the print immediately!
 ```
 
-### 12. Air-Gap Export for Bambu Studio (`druckdateien/`) & Empirical Calibration (`gedruckt`)
+### 12. Open Directly in Bambu Studio from Chat (2 Easy Ways — Zero Code!) & Empirical Calibration (`gedruckt`)
+
+You never need to type `open_in_bambu_studio=True` manually — just ask in plain language in chat:
+
+**Option A — Spontaneously at Stage 2 (after slicing, instead of "Start print"):**
 ```text
-Verify and slice ./enclosure.stl for my Bambu Lab P2S in PLA without printing — export the verified .gcode.3mf and .stl as P007_v1 into druckdateien/ so I can open it in Bambu Studio.
+Open the finished sliced file directly in Bambu Studio now!
 ```
-*After printing physically:*
+
+**Option B — Right from your very first prompt:**
+```text
+Design a 30 mm desk cable grommet, slice it for my Bambu Lab P2S in PLA, and open the finished build plate directly in Bambu Studio afterwards!
+```
+*(Ideal when you want to hand-paint multi-color zones in Bambu Studio or print via normal Bambu Cloud Mode without Developer Mode / USB flash drive. For normal wireless direct printing, simply reply **"Start print"** at Stage 2.)*
+
+*Optional measured outcome feedback after printing physically:*
 ```text
 gedruckt P007 ok 41g 1h50
 ```

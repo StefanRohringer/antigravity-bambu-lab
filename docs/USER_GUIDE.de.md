@@ -98,8 +98,8 @@ Unterstützte Installer-Flags: `--target-dir <ordner>`, `--data-dir <ordner>`, `
   1. **Kein Klartext im Chat & kein App-Neustart (`prompt_access_code_gui=True`):** Du tippst den Code **niemals** in den Chat. `bambu_configure_printer(..., prompt_access_code_gui=True)` öffnet ein maskiertes System-Passwortfenster (`zenity` / `kdialog` / `tkinter` unter Linux, `osascript` unter macOS oder `127.0.0.1`-Tresor) — alternativ im Terminal: `python3 -B ~/.gemini/config/plugins/bambu-lab/scripts/bambu_mcp_server.py --set-access-code`.
   2. **Verschlüsselter lokaler Tresor (`0600` Fernet):** Lokal verschlüsselt unter `~/.gemini/antigravity/plugin_data/bambu-lab/secrets/` (`[REDACTED]` in allen Ausgaben) und **sofort im laufenden Chat wirksam**.
   3. **Code jederzeit am Bambu-Drucker ändern / sperren:** Tippe am Touchscreen neben dem Zugangscode auf **Aktualisieren (`Refresh`)** — `bambu_configure_printer(rotate_access_code=True, prompt_access_code_gui=True)` aktualisiert den Tresor sofort ohne Neustart.
-- **Alternativ ohne USB-Stick oder im Cloud-Modus (`offline_3mf` — Bambu Studio & Bambu Connect):**
-  Exportiert geprüfte `.gcode.3mf`-Dateien nach `${PLUGIN_DATA}/druckdateien/` und unterstützt sowohl **`open_in_bambu_studio=True`** (Linux & macOS, druckt direkt auf den internen P2S-eMMC-Speicher) als auch das offizielle **`bambu-connect://import-file?path=...&name=...&version=1.0.0`**-URL-Schema (`bambu_connect_url` / **`open_in_bambu_connect=True`** ab macOS 13+).
+- **Alternativ ohne USB-Stick oder im Cloud-Modus (`offline_3mf` — Direkt aus dem Chat in Bambu Studio / Bambu Connect öffnen):**
+  Du musst nirgendwo Code oder `open_in_bambu_studio=True` eintippen — schreib einfach auf Deutsch im Chat *„Öffne mir die fertig geslicete Datei jetzt direkt in Bambu Studio!“* (spontan bei Stufe 2 oder gleich im ersten Prompt). Der Agent exportiert die geprüfte `.gcode.3mf` (+ `.stl`) nach `${PLUGIN_DATA}/druckdateien/` und öffnet automatisch dein Bambu-Studio-Fenster auf dem Desktop (`open_in_bambu_studio=True` unter Linux & macOS bzw. `bambu-connect://import-file?path=...&name=...&version=1.0.0` ab macOS 13+).
 - **Antigravity Mobile (Android & iOS) über Remote Control:**
   Kopple deine lokale Antigravity Desktop App oder `agy --hub` per **Remote Control**, um vom Smartphone aus Teile zu konstruieren, 3D-G-Code-Schichten + 1080p-Live-Kamerabild mobil zu prüfen und Stufe-3-Druckstarts (`force_ask`) per Push-Meldung (*Needs you*) freizugeben.
 
@@ -179,11 +179,22 @@ Auf der Druckplatte hat sich Teil #202 gelöst — pausiere den Druck sofort und
 STOPP! Druck sofort abbrechen!
 ```
 
-### 12. Offline-Export für Bambu Studio (`druckdateien/`) & Messwert-Feedback (`gedruckt`)
+### 12. Direkt aus dem Chat in Bambu Studio öffnen (2 Möglichkeiten — ganz ohne Code!) & Messwert-Feedback (`gedruckt`)
+
+Du musst nirgendwo `open_in_bambu_studio=True` eintippen — schreib es einfach auf Deutsch im Chat:
+
+**Möglichkeit A — Spontan bei Stufe 2 (nach dem Slicen statt „Druck starten“):**
 ```text
-Prüfe und slice ./gehaeuse.stl für meinen Bambu Lab P2S in PLA, aber drucke noch nicht — exportiere die geprüfte .gcode.3mf samt .stl als P007_v1 in druckdateien/, damit ich sie in Bambu Studio öffnen kann.
+Öffne mir die fertig geslicete Datei jetzt direkt in Bambu Studio!
 ```
-*Nach dem echten Druck:*
+
+**Möglichkeit B — Direkt von Anfang an in deinem Prompt:**
+```text
+Konstruiere eine kleine Kabeldurchführung (30 mm Durchmesser), slice sie für meinen Bambu Lab P2S in PLA und öffne die fertige Druckplatte danach direkt in Bambu Studio!
+```
+*(Praktisch, wenn du ein Modell von Hand mehrfarbig anmalen möchtest oder dein Drucker im normalen Cloud-Modus ohne Developer Mode / ohne USB-Stick läuft. Für den normalen WLAN-Direktdruck schreibst du bei Stufe 2 einfach wie gewohnt **„Druck starten“**.)*
+
+*Optionales Messwert-Feedback nach dem echten Druck:*
 ```text
 gedruckt P007 ok 41g 1h50
 ```

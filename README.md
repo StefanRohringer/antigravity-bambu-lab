@@ -31,7 +31,7 @@
 2. **Open in Antigravity App & pair your Bambu Lab printer over Wi-Fi**:
    - Open **Settings → General → Interface Layout → Software Engineering** → **Plugins → Installed → 3D Print Studio for Bambu Lab (`1.0.0`)**.
    - For direct wireless printing & live camera over home Wi-Fi *(no Ethernet cable needed — Bambu's "LAN Only" runs over Wi-Fi!)*:
-     - **Bambu Lab P2S / H2 / X1:** **Gear (`Settings`) → `LAN Only` → `LAN Only Mode`: ON** (+ **`LAN Only Liveview`: ON**) → **`Developer Mode`: ON** + insert a **FAT32 USB flash drive** in the P2S/H2 USB port (format in 5 seconds on touchscreen via **`Settings → USB Storage → Format External Storage`**; verified live via `sdcard_present: true`). *Without a USB stick or in Cloud Mode, use `open_in_bambu_studio=True` (Linux & macOS) or `open_in_bambu_connect=True` (`bambu-connect://import-file`, macOS 13+).*
+     - **Bambu Lab P2S / H2 / X1:** **Gear (`Settings`) → `LAN Only` → `LAN Only Mode`: ON** (+ **`LAN Only Liveview`: ON**) → **`Developer Mode`: ON** + insert a **FAT32 USB flash drive** in the P2S/H2 USB port (format in 5 seconds on touchscreen via **`Settings → USB Storage → Format External Storage`**; verified live via `sdcard_present: true`). *Without a USB stick or in Cloud Mode, simply ask in plain chat: "Open the sliced plate directly in Bambu Studio!" (no code flags needed — the agent triggers `open_in_bambu_studio=True` or `bambu-connect://import-file` automatically).*
      - **A1 / A1 Mini:** **`Settings` → Page 3 → `LAN Only Mode`: ON → `Developer Mode`: ON** · **P1S / P1P:** **`Settings` → `WLAN` → `LAN Only Mode`: ON → `Developer Mode`: ON**.
    - **Zero-Restart Protected 8-Character LAN Access Code & Anytime Rotation:** `bambu_configure_printer(..., prompt_access_code_gui=True)` opens a masked native OS password window (`zenity` / `kdialog` / `osascript` / `tkinter` / `127.0.0.1` loopback vault) and encrypts directly into `~/.gemini/antigravity/plugin_data/bambu-lab/secrets/` (`0600` Fernet) — **active immediately in the running chat with zero Antigravity App restart** (terminal alternative: `python3 -B ~/.gemini/config/plugins/bambu-lab/scripts/bambu_mcp_server.py --set-access-code`).
    - **Antigravity Mobile (Android & iOS) via Remote Control:** Pair your desktop Antigravity App or `agy --hub` with **Remote Control** to inspect 3D G-code layer previews, view 1080p live P2S camera snapshots, and approve Stage 3 `force_ask` print prompts from your phone's *Needs you* notification queue.
@@ -44,6 +44,9 @@
 - **CAD Idea → Slicer (with Supports) → Approval:** *"Design a wall-mounted studio headphone hanger (48 mm headband width, two 4.5 mm countersunk holes), auto-enable supports for overhangs, show me the 3D preview and Safety Card, and wait for my approval before printing."*
 - **Live Wi-Fi Camera in Chat:** *"Turn on the chamber light, show me a live camera snapshot of the build plate in chat, and report current layer, remaining time, and temperatures."*
 - **Fast < 10-Min TPU Gasket / Flex Test:** *"Design a small TPU flat gasket (24 mm OD, 16 mm ID, 2.4 mm thick), stop at Stage 1 for my 3D design approval, then slice with `flexible_tpu` on the external spool (not AMS)."*
+- **Open Directly in Bambu Studio on Desktop (2 Ways in Chat, Zero Code Needed):**
+  - *Spontaneously at Stage 2 (after slicing, instead of "Start print"):* *"Open the finished sliced file directly in Bambu Studio now!"*
+  - *Or right from your first prompt:* *"Design … , slice it for my Bambu Lab P2S, and open the finished build plate in Bambu Studio afterwards!"*
 
 ---
 
