@@ -661,6 +661,26 @@ def ensure_runtime_venv(
             "error": None,
         }
 
+    if venv_exists and subprocess_run is None:
+        existing_modules = probe_python_modules(venv_py)
+        existing_missing = sorted(k for k, ok in existing_modules.items() if not ok)
+        if not existing_missing:
+            return {
+                "data_dir": str(paths.data_dir),
+                "venv_dir": str(paths.venv_dir),
+                "venv_exists": True,
+                "venv_python": str(venv_py),
+                "active_python": str(venv_py),
+                "uv_binary": uv_bin,
+                "modules": existing_modules,
+                "available_modules": sorted(k for k, ok in existing_modules.items() if ok),
+                "missing_modules": [],
+                "ready": True,
+                "install_attempted": False,
+                "install_succeeded": True,
+                "error": None,
+            }
+
     run_fn = subprocess.run if subprocess_run is None else subprocess_run
     sub_env = dict(os.environ if env is None else env)
     sub_env.setdefault("UV_HTTP_TIMEOUT", "60")
