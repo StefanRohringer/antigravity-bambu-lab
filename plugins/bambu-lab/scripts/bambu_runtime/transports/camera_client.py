@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
+import re
+import secrets
+import shutil
 import socket
 import ssl
 import struct
+import subprocess
 import time
 import urllib.parse
 from pathlib import Path
@@ -16,6 +21,7 @@ try:
 except ImportError:  # pragma: no cover - bare stdlib fallback
     Image = None  # type: ignore[assignment]
 
+from ..env_bootstrap import discover_binaries
 from ..models import CameraProtocol
 from .errors import TransportError
 from .ftps_client import _build_bambu_tls_context
@@ -302,104 +308,330 @@ def _read_rtsp_response(sock: socket.socket, deadline: float) -> tuple[int, dict
     return status_code, headers, bytes(body[:c_len])
 
 
+_DIGEST_KV_RE = re.compile(r'([A-Za-z0-9_-]+)\s*=\s*(?:"([^"]*)"|([^,\s]+))')
+_SDP_SPROP_RE = re.compile(r"sprop-parameter-sets=([A-Za-z0-9+/=,-]+)", re.IGNORECASE)
+
+
+def _parse_www_authenticate_digest(hdr_value: str) -> dict[str, str] | None:
+    """Parse an RFC 2617 `WWW-Authenticate: Digest ...` RTSP/HTTP challenge header."""
+    if not hdr_value:
+        return None
+    idx = hdr_value.lower().find("digest ")
+    if idx < 0:
+        return None
+    params_str = hdr_value[idx + 7 :]
+    parsed: dict[str, str] = {}
+    for m in _DIGEST_KV_RE.finditer(params_str):
+        k = m.group(1).strip().lower()
+        v = m.group(2) if m.group(2) is not None else (m.group(3) or "")
+        parsed[k] = v.strip()
+    if not parsed.get("realm") or not parsed.get("nonce"):
+        return None
+    return parsed
+
+
+def _build_rtsp_digest_authorization(
+    *,
+    method: str,
+    uri: str,
+    username: str,
+    password: str,
+    challenge: dict[str, str],
+    nc: int = 1,
+) -> str:
+    """Construct an RFC 2617 / RFC 2069 `Authorization: Digest ...` header for Bambu/Live555 RTSPS (`:322`)."""
+    realm = challenge.get("realm", "")
+    nonce = challenge.get("nonce", "")
+    opaque = challenge.get("opaque")
+    algo_raw = (challenge.get("algorithm") or "MD5").strip()
+    algo_up = algo_raw.upper()
+
+    def _h(text: str) -> str:
+        if algo_up.startswith("SHA-256") or algo_up.startswith("SHA256"):
+            return hashlib.sha256(text.encode("utf-8")).hexdigest()
+        return hashlib.md5(text.encode("utf-8")).hexdigest()
+
+    cnonce = secrets.token_hex(8)
+    ha1 = _h(f"{username}:{realm}:{password}")
+    if algo_up.endswith("-SESS"):
+        ha1 = _h(f"{ha1}:{nonce}:{cnonce}")
+    ha2 = _h(f"{method}:{uri}")
+
+    qop_tokens = [q.strip().lower() for q in (challenge.get("qop") or "").split(",") if q.strip()]
+    use_auth_qop = "auth" in qop_tokens
+    nc_hex = f"{max(1, int(nc)):08x}"
+
+    if use_auth_qop:
+        resp_digest = _h(f"{ha1}:{nonce}:{nc_hex}:{cnonce}:auth:{ha2}")
+    else:
+        resp_digest = _h(f"{ha1}:{nonce}:{ha2}")
+
+    fields = [
+        f'username="{username}"',
+        f'realm="{realm}"',
+        f'nonce="{nonce}"',
+        f'uri="{uri}"',
+        f'response="{resp_digest}"',
+    ]
+    if challenge.get("algorithm"):
+        fields.append(f"algorithm={algo_raw}")
+    if opaque is not None:
+        fields.append(f'opaque="{opaque}"')
+    if use_auth_qop:
+        fields.append("qop=auth")
+        fields.append(f"nc={nc_hex}")
+        fields.append(f'cnonce="{cnonce}"')
+    return "Authorization: Digest " + ", ".join(fields) + "\r\n"
+
+
+def _decode_h264_annexb_to_jpeg(annexb_bytes: bytes) -> bytes | None:
+    """Decode an in-memory H.264 Annex-B keyframe buffer into verified JPEG bytes via stdin ffmpeg or PyAV."""
+    if not annexb_bytes or len(annexb_bytes) < 16:
+        return None
+
+    # 1. Zero-network stdin pipe to local ffmpeg (zero TLS cert issues, zero credentials in argv)
+    ffmpeg_bin = discover_binaries().get("ffmpeg") or shutil.which("ffmpeg")
+    if ffmpeg_bin:
+        try:
+            proc = subprocess.run(
+                [
+                    str(ffmpeg_bin),
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-f",
+                    "h264",
+                    "-i",
+                    "pipe:0",
+                    "-frames:v",
+                    "1",
+                    "-f",
+                    "image2pipe",
+                    "-vcodec",
+                    "mjpeg",
+                    "-q:v",
+                    "2",
+                    "pipe:1",
+                ],
+                input=annexb_bytes,
+                capture_output=True,
+                timeout=4.0,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout.startswith(b"\xff\xd8"):
+                _verify_jpeg_bytes(proc.stdout)
+                return proc.stdout
+        except Exception:
+            pass
+
+    # 2. Optional in-memory PyAV H.264 codec fallback if installed
+    try:
+        import av
+
+        codec = av.CodecContext.create("h264", "r")
+        packets = list(codec.parse(annexb_bytes))
+        packets.extend(codec.parse(b""))
+        for pkt in packets:
+            for frame in codec.decode(pkt):
+                pil_img = frame.to_image().convert("RGB")
+                buf = io.BytesIO()
+                pil_img.save(buf, format="JPEG", quality=90)
+                jpg = buf.getvalue()
+                _verify_jpeg_bytes(jpg)
+                return jpg
+        for frame in codec.decode(None):
+            pil_img = frame.to_image().convert("RGB")
+            buf = io.BytesIO()
+            pil_img.save(buf, format="JPEG", quality=90)
+            jpg = buf.getvalue()
+            _verify_jpeg_bytes(jpg)
+            return jpg
+    except Exception:
+        pass
+
+    return None
+
+
 def capture_rtsps_322_jpeg_snapshot(
     *,
     host: str,
     port: int,
     access_code: str,
     output_path: Path,
-    timeout_seconds: float = 6.0,
+    timeout_seconds: float = 7.5,
 ) -> dict[str, str | int]:
-    """Capture a single JPEG frame from Bambu P2S/X1C/X1E/H2S/H2D RTSPS (`:322`) camera stream."""
+    """Capture a single JPEG frame from Bambu P2S/X1C/X1E/H2S/H2D RTSPS (`:322`) camera stream (Basic + Digest, MJPEG + H.264)."""
     ctx = _build_bambu_tls_context()
     deadline = time.monotonic() + timeout_seconds
     clean_host = host.strip()
+    clean_pw = access_code.strip()
     base_uri = f"rtsps://{clean_host}:{int(port)}/streaming/live/1"
-    basic_b64 = base64.b64encode(f"bblp:{access_code.strip()}".encode("utf-8")).decode("ascii")
-    auth_hdr = f"Authorization: Basic {basic_b64}\r\n"
+    basic_b64 = base64.b64encode(f"bblp:{clean_pw}".encode("utf-8")).decode("ascii")
+    basic_auth_hdr = f"Authorization: Basic {basic_b64}\r\n"
+
+    def _open_tls_sock() -> ssl.SSLSocket:
+        rem = max(0.5, deadline - time.monotonic())
+        try:
+            raw_sock = socket.create_connection((clean_host, int(port)), timeout=min(timeout_seconds, rem))
+            return ctx.wrap_socket(raw_sock, server_hostname=clean_host)
+        except (socket.timeout, TimeoutError) as exc:
+            raise TransportError("CAMERA_TIMEOUT", f"Timed out connecting to RTSPS :322 camera on {clean_host}:{port}.") from exc
+        except (OSError, ssl.SSLError) as exc:
+            raise TransportError(
+                "CAMERA_LIVEVIEW_DISABLED_OR_UNREACHABLE",
+                f"Unable to reach RTSPS camera on {clean_host}:{port}. On Bambu Lab P2S / H2D / H2S / X1 touchscreen, "
+                "ensure Settings -> LAN Only -> LAN Only Liveview (LAN Mode Liveview) is enabled.",
+            ) from exc
+
+    tls_sock = _open_tls_sock()
+    cseq = 0
+    digest_challenge: dict[str, str] | None = None
+    digest_nc = 0
+
+    def _send_rtsp(method: str, uri: str, extra_headers: str = "") -> tuple[int, dict[str, str], bytes]:
+        nonlocal tls_sock, cseq, digest_challenge, digest_nc
+        for attempt in range(2):
+            cseq += 1
+            if digest_challenge is not None:
+                digest_nc += 1
+                cur_auth = _build_rtsp_digest_authorization(
+                    method=method,
+                    uri=uri,
+                    username="bblp",
+                    password=clean_pw,
+                    challenge=digest_challenge,
+                    nc=digest_nc,
+                )
+            else:
+                cur_auth = basic_auth_hdr
+
+            req_str = f"{method} {uri} RTSP/1.0\r\nCSeq: {cseq}\r\n{extra_headers}{cur_auth}\r\n"
+            try:
+                tls_sock.sendall(req_str.encode("ascii"))
+                code, hdrs, body = _read_rtsp_response(tls_sock, deadline)
+            except (EOFError, OSError):
+                if attempt == 0 and digest_challenge is not None:
+                    try:
+                        tls_sock.close()
+                    except Exception:
+                        pass
+                    tls_sock = _open_tls_sock()
+                    continue
+                raise
+
+            if code == 401 and attempt == 0:
+                www_auth = hdrs.get("www-authenticate", "")
+                parsed_chal = _parse_www_authenticate_digest(www_auth)
+                if parsed_chal is not None:
+                    digest_challenge = parsed_chal
+                    continue
+            return code, hdrs, body
+        return code, hdrs, body
+
+    liveview_hint = (
+        "Verify the 8-character LAN Access Code and enable 'Settings -> LAN Only -> LAN Only Liveview: ON' "
+        "(LAN Mode Liveview) on the Bambu Lab P2S / H2 / X1 touchscreen."
+    )
+
+    h264_annexb = bytearray()
+    has_sps = False
+    has_pps = False
+    has_idr = False
 
     try:
-        raw_sock = socket.create_connection((clean_host, int(port)), timeout=timeout_seconds)
-        tls_sock = ctx.wrap_socket(raw_sock, server_hostname=clean_host)
-    except (socket.timeout, TimeoutError) as exc:
-        raise TransportError("CAMERA_TIMEOUT", f"Timed out connecting to RTSPS :322 camera on {clean_host}:{port}.") from exc
-    except (OSError, ssl.SSLError) as exc:
-        raise TransportError(
-            "CAMERA_LIVEVIEW_DISABLED_OR_UNREACHABLE",
-            f"Unable to reach RTSPS camera on {clean_host}:{port}. On Bambu Lab P2S / H2D / H2S touchscreen, "
-            "ensure Settings -> General -> LAN Mode Liveview is enabled.",
-        ) from exc
-
-    try:
-        # 1. OPTIONS
-        tls_sock.sendall(f"OPTIONS {base_uri} RTSP/1.0\r\nCSeq: 1\r\n{auth_hdr}\r\n".encode("ascii"))
-        code1, _, _ = _read_rtsp_response(tls_sock, deadline)
+        # 1. OPTIONS (negotiates Basic or RFC 2617 Digest Auth automatically)
+        code1, _, _ = _send_rtsp("OPTIONS", base_uri)
         if code1 in (401, 403):
             raise TransportError(
                 "CAMERA_AUTH_FAILED",
-                f"RTSPS {code1} Unauthorized on rtsps://bblp:[REDACTED]@{clean_host}:{port}/streaming/live/1.",
+                f"RTSPS {code1} Unauthorized on rtsps://bblp:[REDACTED]@{clean_host}:{port}/streaming/live/1. {liveview_hint}",
             )
 
         # 2. DESCRIBE
-        tls_sock.sendall(
-            f"DESCRIBE {base_uri} RTSP/1.0\r\nCSeq: 2\r\nAccept: application/sdp\r\n{auth_hdr}\r\n".encode("ascii")
-        )
-        code2, _, sdp_body = _read_rtsp_response(tls_sock, deadline)
+        code2, _, sdp_body = _send_rtsp("DESCRIBE", base_uri, "Accept: application/sdp\r\n")
         if code2 in (401, 403):
             raise TransportError(
                 "CAMERA_AUTH_FAILED",
-                f"RTSPS {code2} Unauthorized on rtsps://bblp:[REDACTED]@{clean_host}:{port}/streaming/live/1.",
+                f"RTSPS {code2} Unauthorized on rtsps://bblp:[REDACTED]@{clean_host}:{port}/streaming/live/1. {liveview_hint}",
             )
         if code2 >= 400:
             raise TransportError(
                 "CAMERA_LIVEVIEW_DISABLED_OR_UNREACHABLE",
-                f"RTSPS DESCRIBE returned {code2}; verify Settings -> General -> LAN Mode Liveview is ON.",
+                f"RTSPS DESCRIBE returned {code2}; enable Settings -> LAN Only -> LAN Only Liveview (LAN Mode Liveview) on touchscreen.",
             )
 
         sdp_text = sdp_body.decode("utf-8", errors="replace")
         control_uri = base_uri
+        in_video_media = True
         for ln in sdp_text.splitlines():
-            if ln.startswith("a=control:"):
-                ctrl = ln.split(":", 1)[1].strip()
+            s_ln = ln.strip()
+            if s_ln.startswith("m="):
+                in_video_media = s_ln.startswith("m=video")
+            if in_video_media and s_ln.startswith("a=control:"):
+                ctrl = s_ln.split(":", 1)[1].strip()
                 if ctrl and ctrl != "*":
-                    control_uri = ctrl if ctrl.startswith("rtsp") else f"{base_uri.rstrip('/')}/{ctrl.lstrip('/')}"
-                    break
+                    if ctrl.startswith("rtsps://"):
+                        control_uri = ctrl
+                    elif ctrl.startswith("rtsp://"):
+                        # Prevent Bambu RTSPS :322 301 redirect loop when SDP advertises rtsp://
+                        control_uri = "rtsps://" + ctrl[len("rtsp://") :]
+                    else:
+                        control_uri = f"{base_uri.rstrip('/')}/{ctrl.lstrip('/')}"
+            if in_video_media and "sprop-parameter-sets=" in s_ln:
+                m_sp = _SDP_SPROP_RE.search(s_ln)
+                if m_sp:
+                    for b64_part in m_sp.group(1).split(","):
+                        tok = b64_part.strip()
+                        if not tok:
+                            continue
+                        try:
+                            nal_raw = base64.b64decode(tok)
+                        except Exception:
+                            continue
+                        if nal_raw:
+                            h264_annexb.extend(b"\x00\x00\x00\x01")
+                            h264_annexb.extend(nal_raw)
+                            nt = nal_raw[0] & 0x1F
+                            if nt == 7:
+                                has_sps = True
+                            elif nt == 8:
+                                has_pps = True
 
         # 3. SETUP (TCP interleaved RTP channel 0-1)
-        tls_sock.sendall(
-            (
-                f"SETUP {control_uri} RTSP/1.0\r\n"
-                "CSeq: 3\r\n"
-                "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n"
-                f"{auth_hdr}\r\n"
-            ).encode("ascii")
+        code3, setup_hdrs, _ = _send_rtsp(
+            "SETUP",
+            control_uri,
+            "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n",
         )
-        code3, setup_hdrs, _ = _read_rtsp_response(tls_sock, deadline)
         if code3 in (401, 403):
             raise TransportError(
                 "CAMERA_AUTH_FAILED",
-                f"RTSPS {code3} Unauthorized during SETUP on rtsps://bblp:[REDACTED]@{clean_host}:{port}.",
+                f"RTSPS {code3} Unauthorized during SETUP on rtsps://bblp:[REDACTED]@{clean_host}:{port}. {liveview_hint}",
             )
         session_id = setup_hdrs.get("session", "1").split(";", 1)[0].strip() or "1"
 
         # 4. PLAY
-        tls_sock.sendall(
-            f"PLAY {base_uri} RTSP/1.0\r\nCSeq: 4\r\nSession: {session_id}\r\nRange: npt=0.000-\r\n{auth_hdr}\r\n".encode("ascii")
+        code4, _, _ = _send_rtsp(
+            "PLAY",
+            base_uri,
+            f"Session: {session_id}\r\nRange: npt=0.000-\r\n",
         )
-        code4, _, _ = _read_rtsp_response(tls_sock, deadline)
         if code4 in (401, 403):
             raise TransportError(
                 "CAMERA_AUTH_FAILED",
-                f"RTSPS {code4} Unauthorized during PLAY on rtsps://bblp:[REDACTED]@{clean_host}:{port}.",
+                f"RTSPS {code4} Unauthorized during PLAY on rtsps://bblp:[REDACTED]@{clean_host}:{port}. {liveview_hint}",
             )
 
-        # Read interleaved `$` RTP packets until a complete RFC 2435 JPEG frame (Marker=1) is assembled
+        # Read interleaved `$` RTP packets: supports both RFC 2435 JPEG (PT=26) and RFC 6184 H.264 (PT=96, P2S 1080p)
         jpeg_scan_chunks = bytearray()
         qtables: bytes | None = None
         jtype = 0
         jq = 80
         width_px = 640
         height_px = 480
+        fu_buf = bytearray()
+        fu_active = False
+        h264_packets_seen = 0
 
         while time.monotonic() < deadline:
             lead = _recv_exact_deadline(tls_sock, 1, deadline)
@@ -409,10 +641,11 @@ def capture_rtsps_322_jpeg_snapshot(
             channel = ch_len[0]
             pkt_len = struct.unpack(">H", ch_len[1:3])[0]
             rtp_pkt = _recv_exact_deadline(tls_sock, pkt_len, deadline)
-            if channel != 0 or len(rtp_pkt) < 20:
+            if channel != 0 or len(rtp_pkt) < 13:
                 continue
 
             v_p_x_cc = rtp_pkt[0]
+            has_pad = (v_p_x_cc & 0x20) != 0
             cc = v_p_x_cc & 0x0F
             has_ext = (v_p_x_cc & 0x10) != 0
             marker = (rtp_pkt[1] & 0x80) != 0
@@ -421,8 +654,13 @@ def capture_rtsps_322_jpeg_snapshot(
             if has_ext and len(rtp_pkt) >= offset + 4:
                 ext_words = struct.unpack(">H", rtp_pkt[offset + 2 : offset + 4])[0]
                 offset += 4 + 4 * ext_words
+            end_idx = len(rtp_pkt)
+            if has_pad and end_idx > offset:
+                pad_len = rtp_pkt[-1]
+                if 0 < pad_len <= (end_idx - offset):
+                    end_idx -= pad_len
 
-            if pt == 26 and len(rtp_pkt) >= offset + 8:
+            if pt == 26 and end_idx >= offset + 8:
                 j_hdr = rtp_pkt[offset : offset + 8]
                 frag_off = (j_hdr[1] << 16) | (j_hdr[2] << 8) | j_hdr[3]
                 jtype = j_hdr[4]
@@ -432,17 +670,17 @@ def capture_rtsps_322_jpeg_snapshot(
                 if j_hdr[7] > 0:
                     height_px = j_hdr[7] * 8
                 offset += 8
-                if (64 <= jtype <= 127) and len(rtp_pkt) >= offset + 4:
+                if (64 <= jtype <= 127) and end_idx >= offset + 4:
                     offset += 4  # Restart Marker header
                 if frag_off == 0:
                     jpeg_scan_chunks.clear()
-                    if jq >= 128 and len(rtp_pkt) >= offset + 4:
+                    if jq >= 128 and end_idx >= offset + 4:
                         _mbz, _prec, q_len = struct.unpack(">BBH", rtp_pkt[offset : offset + 4])
                         offset += 4
-                        if len(rtp_pkt) >= offset + q_len:
+                        if end_idx >= offset + q_len:
                             qtables = rtp_pkt[offset : offset + q_len]
                             offset += q_len
-                jpeg_scan_chunks.extend(rtp_pkt[offset:])
+                jpeg_scan_chunks.extend(rtp_pkt[offset:end_idx])
                 if marker and len(jpeg_scan_chunks) > 0:
                     full_jpeg = _reconstruct_rfc2435_jpeg(
                         jtype=jtype,
@@ -462,18 +700,123 @@ def capture_rtsps_322_jpeg_snapshot(
                         "height": h,
                         "bytes": len(full_jpeg),
                     }
-            else:
-                # Non-PT26 stream (e.g. H.264 PT=96): close raw socket and decode 1 frame via PyAV
-                break
+            elif end_idx > offset:
+                # RFC 6184 H.264 depacketization (real Bambu Lab P2S / X1C / H2D 1080p stream)
+                rtp_payload = rtp_pkt[offset:end_idx]
+                h264_packets_seen += 1
+                nal_hdr = rtp_payload[0]
+                nal_type = nal_hdr & 0x1F
+                frame_ready = False
+
+                if 1 <= nal_type <= 23:
+                    h264_annexb.extend(b"\x00\x00\x00\x01")
+                    h264_annexb.extend(rtp_payload)
+                    if nal_type == 7:
+                        has_sps = True
+                    elif nal_type == 8:
+                        has_pps = True
+                    elif nal_type == 5:
+                        has_idr = True
+                        if marker:
+                            frame_ready = True
+                elif nal_type == 24:  # STAP-A
+                    pos = 1
+                    while pos + 2 <= len(rtp_payload):
+                        nlen = struct.unpack(">H", rtp_payload[pos : pos + 2])[0]
+                        pos += 2
+                        if nlen <= 0 or pos + nlen > len(rtp_payload):
+                            break
+                        sub_nal = rtp_payload[pos : pos + nlen]
+                        pos += nlen
+                        st = sub_nal[0] & 0x1F
+                        h264_annexb.extend(b"\x00\x00\x00\x01")
+                        h264_annexb.extend(sub_nal)
+                        if st == 7:
+                            has_sps = True
+                        elif st == 8:
+                            has_pps = True
+                        elif st == 5:
+                            has_idr = True
+                            if marker:
+                                frame_ready = True
+                elif nal_type == 28 and len(rtp_payload) >= 2:  # FU-A
+                    fu_ind = rtp_payload[0]
+                    fu_hdr = rtp_payload[1]
+                    start_b = (fu_hdr & 0x80) != 0
+                    end_b = (fu_hdr & 0x40) != 0
+                    orig_t = fu_hdr & 0x1F
+                    if start_b:
+                        fu_buf.clear()
+                        fu_buf.extend(b"\x00\x00\x00\x01")
+                        fu_buf.append((fu_ind & 0xE0) | orig_t)
+                        fu_buf.extend(rtp_payload[2:])
+                        fu_active = True
+                    elif fu_active:
+                        fu_buf.extend(rtp_payload[2:])
+                    if fu_active and end_b:
+                        h264_annexb.extend(fu_buf)
+                        fu_buf.clear()
+                        fu_active = False
+                        if orig_t == 7:
+                            has_sps = True
+                        elif orig_t == 8:
+                            has_pps = True
+                        elif orig_t == 5:
+                            has_idr = True
+                            if marker or end_b:
+                                frame_ready = True
+
+                if (frame_ready and has_sps and has_pps and has_idr) or (has_idr and marker and len(h264_annexb) > 256):
+                    decoded_jpg = _decode_h264_annexb_to_jpeg(bytes(h264_annexb))
+                    if decoded_jpg is not None:
+                        w, h = _verify_jpeg_bytes(decoded_jpg)
+                        output_path.parent.mkdir(parents=True, exist_ok=True)
+                        output_path.write_bytes(decoded_jpg)
+                        return {
+                            "protocol": "rtsps_322",
+                            "snapshot_path": str(output_path),
+                            "width": w,
+                            "height": h,
+                            "bytes": len(decoded_jpg),
+                        }
+                if len(h264_annexb) > 8 * 1024 * 1024 or h264_packets_seen > 2400:
+                    break
     except TransportError:
         raise
     except (socket.timeout, TimeoutError) as exc:
+        if h264_annexb:
+            decoded_jpg = _decode_h264_annexb_to_jpeg(bytes(h264_annexb))
+            if decoded_jpg is not None:
+                w, h = _verify_jpeg_bytes(decoded_jpg)
+                output_path.parent.mkdir(parents=True, exist_ok=True)
+                output_path.write_bytes(decoded_jpg)
+                return {
+                    "protocol": "rtsps_322",
+                    "snapshot_path": str(output_path),
+                    "width": w,
+                    "height": h,
+                    "bytes": len(decoded_jpg),
+                }
         raise TransportError("CAMERA_TIMEOUT", f"Timed out reading RTSPS camera frame from {clean_host}:{port}.") from exc
     except EOFError as exc:
-        raise TransportError("CORRUPT_CAMERA_FRAME", f"RTSPS camera stream closed before delivering a complete frame.") from exc
+        if h264_annexb:
+            decoded_jpg = _decode_h264_annexb_to_jpeg(bytes(h264_annexb))
+            if decoded_jpg is not None:
+                w, h = _verify_jpeg_bytes(decoded_jpg)
+                output_path.parent.mkdir(parents=True, exist_ok=True)
+                output_path.write_bytes(decoded_jpg)
+                return {
+                    "protocol": "rtsps_322",
+                    "snapshot_path": str(output_path),
+                    "width": w,
+                    "height": h,
+                    "bytes": len(decoded_jpg),
+                }
+        raise TransportError("CORRUPT_CAMERA_FRAME", "RTSPS camera stream closed before delivering a complete frame.") from exc
     finally:
         try:
-            tls_sock.sendall(f"TEARDOWN {base_uri} RTSP/1.0\r\nCSeq: 5\r\n\r\n".encode("ascii"))
+            cseq += 1
+            tls_sock.sendall(f"TEARDOWN {base_uri} RTSP/1.0\r\nCSeq: {cseq}\r\n\r\n".encode("ascii"))
         except Exception:
             pass
         try:
@@ -481,13 +824,31 @@ def capture_rtsps_322_jpeg_snapshot(
         except Exception:
             pass
 
-    # Fallback for H.264 RTSPS stream via PyAV if installed
+    if h264_annexb:
+        decoded_jpg = _decode_h264_annexb_to_jpeg(bytes(h264_annexb))
+        if decoded_jpg is not None:
+            w, h = _verify_jpeg_bytes(decoded_jpg)
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            output_path.write_bytes(decoded_jpg)
+            return {
+                "protocol": "rtsps_322",
+                "snapshot_path": str(output_path),
+                "width": w,
+                "height": h,
+                "bytes": len(decoded_jpg),
+            }
+
+    # Final fallback for H.264 RTSPS stream via PyAV container open if installed
     try:
         import av
 
-        enc_pw = urllib.parse.quote(access_code.strip(), safe="")
+        enc_pw = urllib.parse.quote(clean_pw, safe="")
         av_url = f"rtsps://bblp:{enc_pw}@{clean_host}:{int(port)}/streaming/live/1"
-        with av.open(av_url, options={"rtsp_transport": "tcp", "stimeout": "5000000"}, timeout=timeout_seconds) as container:
+        with av.open(
+            av_url,
+            options={"rtsp_transport": "tcp", "stimeout": "5000000", "tls_verify": "0"},
+            timeout=timeout_seconds,
+        ) as container:
             for frame in container.decode(video=0):
                 pil_img = frame.to_image().convert("RGB")
                 buf = io.BytesIO()
@@ -504,7 +865,10 @@ def capture_rtsps_322_jpeg_snapshot(
                     "bytes": len(jpeg_bytes),
                 }
     except Exception as exc:
-        raise TransportError("CAMERA_DECODE_FAILED", "Unable to decode video frame from RTSPS :322 stream.") from exc
+        raise TransportError(
+            "CAMERA_DECODE_FAILED",
+            "Unable to decode H.264 video frame from RTSPS :322 stream (ensure `ffmpeg` is installed on PATH).",
+        ) from exc
 
     raise TransportError("CAMERA_DECODE_FAILED", "No video frames received from RTSPS :322 stream.")
 

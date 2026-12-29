@@ -1,9 +1,9 @@
 # Bambu Lab 3D Print Studio — Native Antigravity Plugin (`bambu-lab`)
 
-**Version `1.3.0`** · **License: [MIT](../LICENSE)** · **Author: Stefan Rohringer** · **Platform: Linux & macOS**  
+**Version `1.4.0`** · **License: [MIT](../LICENSE)** · **Author: Stefan Rohringer** · **Platform: Linux & macOS**  
 **Language:** **🇬🇧 English** | **[🇩🇪 Deutsch](./USER_GUIDE.de.md)**
 
-`bambu-lab` (`v1.3.0`) is a standalone, all-in-one native hardware plugin for **Google Antigravity** (App, CLI, and IDE on Linux & macOS). Describe any 3D product idea in plain text in chat — the plugin generates precision parametric CAD or Blender geometry, runs 10-point geometric and overhang QA, slices automatically (including supports, brim, infill, and material profiles) into a forensically verified `.gcode.3mf`, renders an interactive 3D G-code layer viewer (`EN / DE`) and live Wi-Fi camera snapshot in chat, and **dispatches the print over Wi-Fi to your Bambu Lab 3D printer strictly after multi-stage human approval**.
+`bambu-lab` (`v1.4.0`) is a standalone, all-in-one native hardware plugin for **Google Antigravity** (App, CLI, and IDE on Linux & macOS). Describe any 3D product idea in plain text in chat — the plugin generates precision parametric CAD or Blender geometry, runs 10-point geometric and overhang QA, slices automatically (including supports, brim, infill, and material profiles) into a forensically verified `.gcode.3mf`, renders an interactive 3D G-code layer viewer (`EN / DE`) and live Wi-Fi camera snapshot in chat, and **dispatches the print over Wi-Fi to your Bambu Lab 3D printer strictly after multi-stage human approval**.
 
 > [!CAUTION]
 > **Mandatory Human-in-the-Loop Hardware Safety:**
@@ -77,12 +77,12 @@ Supported installer flags:
 - `--bootstrap`, `--bootstrap-venv`: Immediately install all 16 CAD/mesh/slicer/MCP packages from [`requirements.txt`](../plugins/bambu-lab/scripts/requirements.txt) into `${PLUGIN_DATA}/venv`
 - `--verify`: Run strict Antigravity `v1` manifest/component validation ([`scripts/validate_plugin.py`](../scripts/validate_plugin.py)) plus offline checks on safety hook, MCP `stdio`/`--cli`, local bridge, SemVer sync, and zero `__pycache__`
 - `--dry-run`: Preview all planned operations and path guards without modifying disk
-- `-V`, `--version`: Print plugin version (`bambu-lab 1.3.0`) and exit
+- `-V`, `--version`: Print plugin version (`bambu-lab 1.4.0`) and exit
 
 ### Step 2 — Inspect & Use in the Antigravity App or CLI
 
 1. Open **Settings → General → Interface Layout** and select **Software Engineering** (so the Plugins & MCP panel is visible).
-2. Open **Plugins → Installed → Bambu Lab 3D Print Studio** (`bambu-lab` `v1.3.0`) to inspect all 5 populated component tabs:
+2. Open **Plugins → Installed → Bambu Lab 3D Print Studio** (`bambu-lab` `v1.4.0`) to inspect all 5 populated component tabs:
    - **Overview**: 3 clickable starter prompt chips and this `README.md`.
    - **Skills**: `/bambu-design-to-print`, `/bambu-dfm-and-slicing`, and `/bambu-printer-connect` (triggered automatically from natural chat or via `/<skill-name>`).
    - **MCP**: `bambu-lab_bambu` (`14` tools + `2` interactive `EN / DE` SEP-1865 UI resources).

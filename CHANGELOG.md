@@ -7,6 +7,23 @@ This project adheres to **[Semantic Versioning 2.0.0](https://semver.org/)** (`M
 
 ---
 
+## [1.4.0] - 2026-12-29
+
+### Added
+- **RFC 2617 RTSP Digest Authentication & Real P2S 1080p H.264 (`PT=96`) Camera Decoding (`camera_client.py`)**:
+  - [`camera_client.py`](plugins/bambu-lab/scripts/bambu_runtime/transports/camera_client.py) now negotiates both `Basic` and **RFC 2617 / RFC 2069 `WWW-Authenticate: Digest`** challenges (`MD5`, `MD5-sess`, `SHA-256`, with or without `qop="auth"`) on RTSPS (`:322`), preventing `401 Unauthorized` rejections on Live555-based Bambu Lab P2S / H2 / X1 camera servers.
+  - Added full **RFC 6184 RTP H.264 (`PT=96`, Single NAL, `STAP-A`, `FU-A`)** Annex-B keyframe depacketization over the authenticated TLS socket (plus `rtsp://` -> `rtsps://` SDP `a=control:` rewrite to prevent `:322` `301` redirect loops) with zero-network `stdin` `ffmpeg` / `PyAV` JPEG decoding (never exposing LAN Access Codes on subprocess `argv`).
+- **1-Command Local Bambu Studio Desktop Launch (`open_in_bambu_studio=True`)**:
+  - Added `open_in_bambu_studio` to `bambu_export_offline_3mf` ([`bambu_mcp_server.py`](plugins/bambu-lab/scripts/bambu_mcp_server.py), [`offline_and_outcomes.py`](plugins/bambu-lab/scripts/bambu_runtime/transports/offline_and_outcomes.py)) to open forensically verified `.gcode.3mf` plates directly in local Bambu Studio / OrcaSlicer — ideal for printing to the **Bambu Lab P2S internal eMMC cache without a USB flash drive** or while keeping **Bambu Cloud & Bambu Handy** active.
+
+### Fixed
+- **Bambu Lab P2S Fresh USB Flash Drive `/cache` Auto-Creation & Hardware Diagnostics (`ftps_client.py`, `mqtt_client.py`)**:
+  - [`ftps_client.py`](plugins/bambu-lab/scripts/bambu_runtime/transports/ftps_client.py) now automatically issues `MKD /cache` + `CWD /cache` when a newly formatted FAT32/exFAT USB flash drive on P2S/H2 returns `550` on initial `CWD /cache`, and surfaces exact P2S hardware guidance (external USB flash drive required on FTPS `:990` + exact touchscreen menu **`Settings -> LAN Only`** for `LAN Only Mode`, `Developer Mode`, and `LAN Only Liveview`).
+- **Privacy Documentation (`PRIVACY.md` / `PRIVACY.de.md`)**:
+  - Added transparent zero-telemetry data & local network privacy notices in English and German.
+
+---
+
 ## [1.3.0] - 2026-12-29
 
 ### Added

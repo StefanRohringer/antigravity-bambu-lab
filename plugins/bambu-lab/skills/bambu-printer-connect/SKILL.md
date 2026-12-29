@@ -48,11 +48,14 @@ In headless remote cloud VMs without a local desktop display, emit `<credential-
 
 1. **`lan_direct` (Home/Office Wi-Fi — No Ethernet Cable Needed)**:
    - Discover via `bambu_discover_printers()` or accept the printer IP.
-   - Touchscreen setup (**Settings → LAN Only / WLAN**): **LAN Only Mode: ON**, **Developer Mode: ON**, and **LAN Mode Liveview: ON** (under **Settings → General** on P2S/X1/H2 for `:322` RTSPS camera snapshots).
+   - **Touchscreen setup**:
+     - **Bambu Lab P2S / H2 / X1**: **Settings → LAN Only** (`Einstellungen → Nur LAN`) → **LAN Only Mode: ON**, **Developer Mode: ON**, and **LAN Only Liveview: ON** (enables `:322` RTSPS camera; Liveview also works independently when LAN Only Mode is OFF).
+     - **Bambu Lab P1 / A1**: **Settings → WLAN (or LAN Only)** → **LAN Only Mode: ON** → **Developer Mode: ON**.
+   - **Storage requirement for direct Wi-Fi FTPS (`:990`)**: On **P2S / H2-series**, insert a **FAT32/exFAT USB flash drive** into the printer's USB port (FTPS `:990` writes exclusively to external USB storage, not internal eMMC; MicroSD card on X1/P1/A1).
 2. **`local_bridge` (Remote Cloud VM → Home LAN)**:
    - Run standalone [`bambu_local_bridge.py`](./scripts/bambu_local_bridge.py) on a LAN machine (`python3 -B ... --host 127.0.0.1 --port 18880 --printer-ip 192.168.1.50 --serial ... --printer-model "Bambu Lab P2S"`), expose via Tailscale/Cloudflare Tunnel, and configure `transport_mode="local_bridge"`.
-3. **`offline_3mf` (Air-Gap / Bambu Studio File Handoff)**:
-   - Exports verified `<part_id>_v<version>.gcode.3mf` + `.stl` into `${PLUGIN_DATA}/druckdateien/`.
+3. **`offline_3mf` (Air-Gap / Stick-Less P2S / Cloud Mode Bambu Studio Handoff)**:
+   - Exports verified `<part_id>_v<version>.gcode.3mf` + `.stl` into `${PLUGIN_DATA}/druckdateien/`. Pass `open_in_bambu_studio=True` to `bambu_export_offline_3mf` to open the pre-sliced plate directly in local Bambu Studio (sends to P2S internal eMMC even without a USB stick or while keeping Bambu Cloud / Bambu Handy active).
 
 ## Hardware Safety Controls (`bambu_control_print`)
 

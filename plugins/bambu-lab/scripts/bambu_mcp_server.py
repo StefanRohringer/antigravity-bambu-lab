@@ -271,7 +271,7 @@ def _resolve_server_version() -> str:
         ver = raw.get("version")
         if isinstance(ver, str) and ver.strip():
             return ver.strip()
-    return "1.3.0"
+    return "1.4.0"
 
 
 SERVER_VERSION: str = _resolve_server_version()
@@ -688,7 +688,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     },
     {
         "name": "bambu_export_offline_3mf",
-        "description": "Export a verified .gcode.3mf (+ .stl) into druckdateien/<part_id>_v<version>.gcode.3mf for Air-Gap / local Bambu Studio handoff with optional Google Drive upload.",
+        "description": "Export a verified .gcode.3mf (+ .stl) into druckdateien/<part_id>_v<version>.gcode.3mf for Air-Gap / local Bambu Studio handoff (optionally opening it directly in Bambu Studio) with optional Google Drive upload.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -697,6 +697,11 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "version": {"type": "integer", "default": 1},
                 "export_dir": {"type": ["string", "null"], "default": None},
                 "upload_gdrive_folder_id": {"type": ["string", "null"], "default": None},
+                "open_in_bambu_studio": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Launch local Bambu Studio (or OrcaSlicer) detached with the verified .gcode.3mf loaded (ideal for stick-less P2S eMMC or Cloud Mode printing).",
+                },
             },
             "required": ["slice_sha256", "part_id"],
             "additionalProperties": False,
@@ -1120,12 +1125,14 @@ def dispatch_tool_call(
     if tool_name == "bambu_export_offline_3mf":
         from bambu_runtime.transports import export_offline_3mf_bundle
 
+        open_bs = _require_bool(arguments.get("open_in_bambu_studio", False), "open_in_bambu_studio")
         return export_offline_3mf_bundle(
             slice_sha256=arguments["slice_sha256"],
             part_id=arguments["part_id"],
             version=arguments.get("version", 1),
             export_dir=arguments.get("export_dir"),
             upload_gdrive_folder_id=arguments.get("upload_gdrive_folder_id"),
+            open_in_bambu_studio=open_bs,
             data_dir=data_dir,
         )
 

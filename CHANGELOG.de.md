@@ -6,6 +6,23 @@ Alle wesentlichen Änderungen an **Antigravity Bambu Lab 3D Print Studio (`bambu
 
 ---
 
+## [1.4.0] - 2026-12-29
+
+### Hinzugefügt
+- **RFC-2617-RTSP-Digest-Authentifizierung & P2S-1080p-H.264-Kamera-Dekodierung (`camera_client.py`)**:
+  - [`camera_client.py`](plugins/bambu-lab/scripts/bambu_runtime/transports/camera_client.py) unterstützt auf RTSPS (`:322`) jetzt sowohl `Basic` als auch **RFC 2617 / RFC 2069 `WWW-Authenticate: Digest`** (`MD5`, `MD5-sess`, `SHA-256`, mit und ohne `qop="auth"`), sodass Live555-basierte Bambu-Kameraserver (P2S / H2 / X1) nicht mehr mit `401 Unauthorized` abbrechen.
+  - Vollständige **RFC-6184-H.264-Depaketierung (`PT=96`, Single NAL, `STAP-A`, `FU-A`)** direkt über den authentifizierten TLS-Socket (inkl. `rtsp://` -> `rtsps://` SDP-Korrektur gegen `:322`-301-Schleifen) mit netzwerkfreier `stdin`-Dekodierung über `ffmpeg` / `PyAV` (kein Zugriffscode in Prozessargumenten).
+- **Direktstart in Bambu Studio ohne USB-Stick / im Cloud-Modus (`open_in_bambu_studio=True`)**:
+  - Neues Flag `open_in_bambu_studio` in `bambu_export_offline_3mf` ([`bambu_mcp_server.py`](plugins/bambu-lab/scripts/bambu_mcp_server.py), [`offline_and_outcomes.py`](plugins/bambu-lab/scripts/bambu_runtime/transports/offline_and_outcomes.py)) öffnet die 10/10-geprüfte `.gcode.3mf` direkt in Bambu Studio auf dem Desktop (ideal für Drucke auf den internen P2S-eMMC-Speicher ohne USB-Stick oder bei aktivem Bambu Cloud / Bambu Handy).
+
+### Behoben
+- **Automatische `/cache`-Ordneranlage auf frischen P2S-USB-Sticks & exakte P2S-Menüpfade (`ftps_client.py`, `mqtt_client.py`)**:
+  - [`ftps_client.py`](plugins/bambu-lab/scripts/bambu_runtime/transports/ftps_client.py) legt `/cache` per `MKD /cache` automatisch an, wenn ein frisch formatierter FAT32/exFAT-USB-Stick am Bambu Lab P2S / H2 noch keinen `/cache`-Ordner besitzt, und nennt bei gesperrtem FTPS `:990` präzise beide P2S-Voraussetzungen (eingesteckter USB-Stick am P2S-USB-Port + exaktes Touchscreen-Menü **`Einstellungen → Nur LAN`** für *Nur-LAN-Modus*, *Entwicklermodus* und *Live-Ansicht*).
+- **Datenschutzhinweise (`PRIVACY.md` / `PRIVACY.de.md`)**:
+  - Zweisprachige Zero-Telemetry-Datenschutzerklärung ergänzt.
+
+---
+
 ## [1.3.0] - 2026-12-29
 
 ### Hinzugefügt

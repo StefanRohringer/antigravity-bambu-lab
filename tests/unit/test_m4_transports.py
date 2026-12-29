@@ -704,4 +704,329 @@ def test_m4_zero_restart_gui_pairing_cli_vault_helpers_and_agy_plugin_data_detec
     assert json.loads(p_hook.stdout.strip())["decision"] == "force_ask"
 
 
+def test_m4_p2s_ftps_mkd_cache_rtsps_digest_h264_and_bambu_studio_launch(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import base64
+    import hashlib
+    import shutil
+    import socket
+    import ssl
+    import struct
+    import threading
+    import time
+
+    from bambu_runtime.transports.camera_client import (
+        _parse_www_authenticate_digest,
+        capture_rtsps_322_jpeg_snapshot,
+    )
+    from bambu_runtime.transports.ftps_client import upload_gcode_3mf_via_ftps
+
+    data_dir = tmp_path / "plugin_data_v140"
+    receipt = _slice_test_cube(tmp_path, data_dir, "Bambu Lab P2S")
+
+    # 1. Freshly formatted P2S USB flash drive where `CWD /cache` initially returns 550 until `MKD /cache` creates it
+    with MockBambuP2SHarness(access_code="UsbP2s99") as harness:
+        ctx_srv = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx_srv.load_cert_chain(certfile=str(harness.cert_path), keyfile=str(harness.key_path))
+        ctx_srv.options |= getattr(ssl, "OP_IGNORE_UNEXPECTED_EOF", 0)
+        if hasattr(ctx_srv, "num_tickets"):
+            ctx_srv.num_tickets = 4
+
+        ftps_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        ftps_sock.bind(("127.0.0.1", 0))
+        ftps_sock.listen(2)
+        ftps_sock.settimeout(5.0)
+        fresh_ftps_port = ftps_sock.getsockname()[1]
+        received_cmds: list[str] = []
+        stored_bytes = bytearray()
+
+        def _fresh_usb_ftps_server() -> None:
+            cache_exists = False
+            pasv_sock: socket.socket | None = None
+            try:
+                raw_c, _ = ftps_sock.accept()
+                raw_c.settimeout(5.0)
+                with ctx_srv.wrap_socket(raw_c, server_side=True) as ctrl:
+                    if hasattr(ctx_srv, "num_tickets"):
+                        ctx_srv.num_tickets = 0
+                    ctrl.sendall(b"220 Bambu P2S Fresh USB vsftpd\r\n")
+                    f_in = ctrl.makefile("r", encoding="utf-8")
+                    while True:
+                        ln = f_in.readline()
+                        if not ln:
+                            break
+                        cmd_str = ln.strip()
+                        verb = cmd_str.split(" ", 1)[0].upper()
+                        arg = cmd_str.split(" ", 1)[1].strip() if " " in cmd_str else ""
+                        received_cmds.append(verb if verb == "PASS" else cmd_str)
+                        if verb == "USER":
+                            ctrl.sendall(b"331 Specify password.\r\n")
+                        elif verb == "PASS":
+                            ctrl.sendall(b"230 Login successful.\r\n")
+                        elif verb in ("PBSZ", "PROT", "TYPE"):
+                            ctrl.sendall(b"200 OK.\r\n")
+                        elif verb == "CWD":
+                            if arg == "/cache" and not cache_exists:
+                                ctrl.sendall(b"550 Failed to change directory.\r\n")
+                            else:
+                                ctrl.sendall(b"250 Directory changed.\r\n")
+                        elif verb == "MKD":
+                            if arg == "/cache":
+                                cache_exists = True
+                                ctrl.sendall(b'257 "/cache" created.\r\n')
+                            else:
+                                ctrl.sendall(b"550 Permission denied.\r\n")
+                        elif verb == "PASV":
+                            pasv_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                            pasv_sock.bind(("127.0.0.1", 0))
+                            pasv_sock.listen(1)
+                            pasv_sock.settimeout(5.0)
+                            dp = pasv_sock.getsockname()[1]
+                            ctrl.sendall(f"227 Entering Passive Mode (127,0,0,1,{dp // 256},{dp % 256}).\r\n".encode("ascii"))
+                        elif verb == "STOR" and pasv_sock is not None:
+                            ctrl.sendall(b"150 Ok to send data.\r\n")
+                            d_raw, _ = pasv_sock.accept()
+                            d_raw.settimeout(5.0)
+                            with ctx_srv.wrap_socket(d_raw, server_side=True) as d_tls:
+                                while True:
+                                    try:
+                                        chunk = d_tls.recv(16384)
+                                    except (ssl.SSLEOFError, OSError):
+                                        break
+                                    if not chunk:
+                                        break
+                                    stored_bytes.extend(chunk)
+                            pasv_sock.close()
+                            pasv_sock = None
+                            ctrl.sendall(b"226 Transfer complete.\r\n")
+                        elif verb == "QUIT":
+                            ctrl.sendall(b"221 Goodbye.\r\n")
+                            break
+            finally:
+                if pasv_sock is not None:
+                    pasv_sock.close()
+                ftps_sock.close()
+
+        t_ftps = threading.Thread(target=_fresh_usb_ftps_server, daemon=True)
+        t_ftps.start()
+        up_res = upload_gcode_3mf_via_ftps(
+            host="127.0.0.1",
+            port=fresh_ftps_port,
+            access_code="UsbP2s99",
+            local_gcode_3mf_path=Path(receipt.gcode_3mf_path),
+        )
+        t_ftps.join(timeout=5.0)
+        assert up_res["remote_dir"] == "/cache"
+        assert "MKD /cache" in received_cmds
+        assert len(stored_bytes) == Path(receipt.gcode_3mf_path).stat().st_size
+
+        # 2. Live555 RTSPS `:322` server requiring RFC 2617 Digest Auth + streaming H.264 (`PT=96` FU-A keyframe)
+        parsed_d = _parse_www_authenticate_digest('Digest realm="LIVE555 Streaming Media", nonce="deadbeef1234"')
+        assert parsed_d == {"realm": "LIVE555 Streaming Media", "nonce": "deadbeef1234"}
+
+        ffmpeg_bin = shutil.which("ffmpeg")
+        h264_annexb_sample = b""
+        if ffmpeg_bin:
+            gen_p = subprocess.run(
+                [
+                    ffmpeg_bin,
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "testsrc=duration=0.1:size=320x240:rate=10",
+                    "-frames:v",
+                    "1",
+                    "-c:v",
+                    "libx264",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-profile:v",
+                    "baseline",
+                    "-f",
+                    "h264",
+                    "pipe:1",
+                ],
+                capture_output=True,
+                timeout=10.0,
+                check=False,
+            )
+            if gen_p.returncode == 0:
+                h264_annexb_sample = gen_p.stdout
+
+        if h264_annexb_sample:
+            # Split Annex-B sample into raw NAL units (strip 00 00 00 01 / 00 00 01 start codes)
+            raw_nals: list[bytes] = []
+            i = 0
+            n = len(h264_annexb_sample)
+            starts: list[tuple[int, int]] = []
+            while i < n - 3:
+                if h264_annexb_sample[i : i + 4] == b"\x00\x00\x00\x01":
+                    starts.append((i, 4))
+                    i += 4
+                elif h264_annexb_sample[i : i + 3] == b"\x00\x00\x01":
+                    starts.append((i, 3))
+                    i += 3
+                else:
+                    i += 1
+            for idx_s, (pos, sc_len) in enumerate(starts):
+                end_p = starts[idx_s + 1][0] if idx_s + 1 < len(starts) else n
+                nal_u = h264_annexb_sample[pos + sc_len : end_p]
+                if nal_u:
+                    raw_nals.append(nal_u)
+
+            sps_nals = [u for u in raw_nals if (u[0] & 0x1F) == 7]
+            pps_nals = [u for u in raw_nals if (u[0] & 0x1F) == 8]
+            idr_nals = [u for u in raw_nals if (u[0] & 0x1F) == 5]
+            assert sps_nals and pps_nals and idr_nals
+
+            rtsp_pw = "DigP2s77"
+            realm = "LIVE555 Streaming Media"
+            nonce = "a1b2c3d4e5f6"
+            rtsp_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            rtsp_sock.bind(("127.0.0.1", 0))
+            rtsp_sock.listen(2)
+            rtsp_sock.settimeout(6.0)
+            digest_rtsp_port = rtsp_sock.getsockname()[1]
+
+            def _expected_digest(method: str, uri: str) -> str:
+                ha1 = hashlib.md5(f"bblp:{realm}:{rtsp_pw}".encode("utf-8")).hexdigest()
+                ha2 = hashlib.md5(f"{method}:{uri}".encode("utf-8")).hexdigest()
+                return hashlib.md5(f"{ha1}:{nonce}:{ha2}".encode("utf-8")).hexdigest()
+
+            def _digest_h264_rtsps_server() -> None:
+                try:
+                    rc, _ = rtsp_sock.accept()
+                    rc.settimeout(6.0)
+                    with ctx_srv.wrap_socket(rc, server_side=True) as ts:
+                        while True:
+                            buf = bytearray()
+                            while b"\r\n\r\n" not in buf:
+                                b1 = ts.recv(1)
+                                if not b1:
+                                    return
+                                buf.extend(b1)
+                            lines = buf.decode("utf-8", errors="replace").split("\r\n")
+                            req_parts = lines[0].split()
+                            if len(req_parts) < 2:
+                                return
+                            method, req_uri = req_parts[0].upper(), req_parts[1]
+                            hdr_map = {
+                                l.split(":", 1)[0].strip().lower(): l.split(":", 1)[1].strip()
+                                for l in lines[1:]
+                                if ":" in l
+                            }
+                            cseq_v = hdr_map.get("cseq", "1")
+                            if method == "TEARDOWN":
+                                ts.sendall(f"RTSP/1.0 200 OK\r\nCSeq: {cseq_v}\r\n\r\n".encode("ascii"))
+                                return
+
+                            auth_v = hdr_map.get("authorization", "")
+                            exp_resp = _expected_digest(method, req_uri)
+                            if not auth_v.lower().startswith("digest ") or f'response="{exp_resp}"' not in auth_v:
+                                ts.sendall(
+                                    (
+                                        f"RTSP/1.0 401 Unauthorized\r\n"
+                                        f"CSeq: {cseq_v}\r\n"
+                                        f'WWW-Authenticate: Digest realm="{realm}", nonce="{nonce}"\r\n\r\n'
+                                    ).encode("ascii")
+                                )
+                                continue
+
+                            if method == "OPTIONS":
+                                ts.sendall(
+                                    f"RTSP/1.0 200 OK\r\nCSeq: {cseq_v}\r\nPublic: OPTIONS, DESCRIBE, SETUP, PLAY, TEARDOWN\r\n\r\n".encode(
+                                        "ascii"
+                                    )
+                                )
+                            elif method == "DESCRIBE":
+                                sprop = (
+                                    base64.b64encode(sps_nals[0]).decode("ascii")
+                                    + ","
+                                    + base64.b64encode(pps_nals[0]).decode("ascii")
+                                )
+                                # Advertise `rtsp://` in SDP `a=control:` to also verify client `rtsps://` rewrite
+                                sdp = (
+                                    "v=0\r\n"
+                                    "m=video 0 RTP/AVP 96\r\n"
+                                    "a=rtpmap:96 H264/90000\r\n"
+                                    f"a=fmtp:96 packetization-mode=1;sprop-parameter-sets={sprop}\r\n"
+                                    f"a=control:rtsp://127.0.0.1:{digest_rtsp_port}/streaming/live/1/trackID=1\r\n"
+                                ).encode("ascii")
+                                ts.sendall(
+                                    (
+                                        f"RTSP/1.0 200 OK\r\nCSeq: {cseq_v}\r\n"
+                                        f"Content-Type: application/sdp\r\nContent-Length: {len(sdp)}\r\n\r\n"
+                                    ).encode("ascii")
+                                    + sdp
+                                )
+                            elif method == "SETUP":
+                                assert req_uri.startswith("rtsps://")
+                                ts.sendall(
+                                    (
+                                        f"RTSP/1.0 200 OK\r\nCSeq: {cseq_v}\r\n"
+                                        "Session: 998877\r\nTransport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n\r\n"
+                                    ).encode("ascii")
+                                )
+                            elif method == "PLAY":
+                                ts.sendall(f"RTSP/1.0 200 OK\r\nCSeq: {cseq_v}\r\nSession: 998877\r\n\r\n".encode("ascii"))
+                                # Stream IDR NAL split into two RFC 6184 FU-A fragments (`PT=96`)
+                                idr = idr_nals[0]
+                                mid = max(2, len(idr) // 2)
+                                nri = idr[0] & 0xE0
+                                fu_ind = bytes([nri | 28])
+                                frag1 = fu_ind + bytes([0x80 | 5]) + idr[1:mid]
+                                frag2 = fu_ind + bytes([0x40 | 5]) + idr[mid:]
+                                for seq_i, (frag, m_bit) in enumerate(((frag1, 0), (frag2, 0x80)), start=1):
+                                    rtp_hdr = struct.pack(">BBHII", 0x80, m_bit | 96, seq_i, 9000, 0x12345678)
+                                    pkt = rtp_hdr + frag
+                                    ts.sendall(b"$" + struct.pack(">BH", 0, len(pkt)) + pkt)
+                                time.sleep(0.2)
+                                return
+                finally:
+                    rtsp_sock.close()
+
+            t_rtsp = threading.Thread(target=_digest_h264_rtsps_server, daemon=True)
+            t_rtsp.start()
+            out_h264_jpg = tmp_path / "p2s_digest_h264.jpg"
+            cam_info = capture_rtsps_322_jpeg_snapshot(
+                host="127.0.0.1",
+                port=digest_rtsp_port,
+                access_code=rtsp_pw,
+                output_path=out_h264_jpg,
+                timeout_seconds=6.0,
+            )
+            t_rtsp.join(timeout=5.0)
+            assert cam_info["protocol"] == "rtsps_322"
+            assert cam_info["width"] == 320 and cam_info["height"] == 240
+            assert out_h264_jpg.is_file()
+
+    # 3. `open_in_bambu_studio=True` launches local Bambu Studio binary detached with the exported `.gcode.3mf`
+    fake_bs_log = tmp_path / "bambu_studio_launched.txt"
+    fake_bs = tmp_path / "fake_bambu_studio.sh"
+    fake_bs.write_text(f'#!/usr/bin/env bash\necho "$1" > "{fake_bs_log}"\n', encoding="utf-8")
+    fake_bs.chmod(0o755)
+    monkeypatch.setenv("BAMBU_STUDIO_BIN", str(fake_bs))
+    monkeypatch.setenv("DISPLAY", ":0")
+
+    exp_bs = export_offline_3mf_bundle(
+        slice_sha256=receipt.slice_sha256,
+        part_id="TPU01",
+        version=1,
+        open_in_bambu_studio=True,
+        data_dir=data_dir,
+    )
+    assert exp_bs["bambu_studio_launch"]["opened"] is True
+    for _ in range(30):
+        if fake_bs_log.is_file() and fake_bs_log.read_text(encoding="utf-8").strip():
+            break
+        time.sleep(0.05)
+    assert fake_bs_log.read_text(encoding="utf-8").strip() == exp_bs["gcode_3mf_export_path"]
+
+
+
 

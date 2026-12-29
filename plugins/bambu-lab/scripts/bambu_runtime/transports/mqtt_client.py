@@ -213,7 +213,8 @@ def parse_mqtt_print_dict_to_live_state(
     if sig_required:
         guidance = (
             "Authorization Control firmware has MQTT signature enforcement active (Developer Mode is OFF). "
-            "On the Bambu touchscreen open Settings -> WLAN -> LAN Only Mode: ON -> Developer Mode: ON, "
+            "On the Bambu touchscreen open Settings -> LAN Only -> LAN Only Mode: ON -> Developer Mode: ON "
+            "(P2S/H2/X1) or Settings -> WLAN -> LAN Only Mode: ON -> Developer Mode: ON (P1/A1), "
             "or switch transport_mode to 'offline_3mf' for Air-Gap .gcode.3mf export."
         )
 
@@ -591,12 +592,16 @@ def build_project_file_mqtt_command(
     vibration_cali: bool = False,
     layer_inspect: bool = True,
     sequence_id: str = "100",
+    remote_path: str | None = None,
 ) -> dict[str, Any]:
     """Construct exact model-specific `print.project_file` MQTT JSON payload (P2S/H2 vs X1/P1/A1)."""
+    rel_path = (remote_path or f"/cache/{remote_filename}").strip().lstrip("/")
+    if not rel_path:
+        rel_path = f"cache/{remote_filename}"
     if printer_spec.project_file_url_scheme == "ftp":
-        url = f"ftp:///cache/{remote_filename}"
+        url = f"ftp:///{rel_path}"
     else:
-        url = f"file:///sdcard/cache/{remote_filename}"
+        url = f"file:///sdcard/{rel_path}"
 
     print_cmd: dict[str, Any] = {
         "sequence_id": sequence_id,

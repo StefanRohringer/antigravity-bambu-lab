@@ -557,7 +557,8 @@ def capture_camera_snapshot_for_printer(
                     if str(ipcam_info.get("rtsp_url") or "").strip().lower() == "disable":
                         raise TransportError(
                             "CAMERA_LIVEVIEW_DISABLED",
-                            f"{spec.canonical_name} reports ipcam.rtsp_url='disable'. Enable 'Settings -> General -> LAN Mode Liveview' on the printer touchscreen.",
+                            f"{spec.canonical_name} reports ipcam.rtsp_url='disable'. Enable 'Settings -> LAN Only -> LAN Only Liveview' "
+                            "(LAN Mode Liveview) on the printer touchscreen.",
                         )
             except TransportError as exc:
                 if exc.error_code == "CAMERA_LIVEVIEW_DISABLED":
@@ -699,6 +700,7 @@ def start_verified_print(
             timelapse=options.timelapse,
             vibration_cali=options.vibration_cali,
             layer_inspect=options.layer_inspect,
+            remote_path=str(upload_info["remote_path"]),
         )
 
         with BambuMqttSession(
@@ -787,16 +789,60 @@ def control_active_print(
     return _run_lan_with_code_rotation(cfg, creds, data_dir, _publish_lan_control)
 
 
+def _launch_local_bambu_studio(gcode_3mf_path: Path, data_dir: str | Path | None) -> dict[str, Any]:
+    """Open an exported `.gcode.3mf` detached in local Bambu Studio (or OrcaSlicer fallback) on Linux/macOS."""
+    import os
+    import sys
+
+    from ..env_bootstrap import discover_binaries
+
+    bins = discover_binaries(data_dir)
+    slicer_bin = bins.get("bambu-studio") or bins.get("orca-slicer")
+    if sys.platform == "darwin":
+        for app_path in (Path("/Applications/Bambu Studio.app"), Path("/Applications/BambuStudio.app")):
+            if app_path.exists():
+                try:
+                    subprocess.Popen(
+                        ["open", "-a", str(app_path), str(gcode_3mf_path)],
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        start_new_session=True,
+                    )
+                    return {"opened": True, "binary": str(app_path)}
+                except OSError as exc:
+                    return {"opened": False, "reason": f"macOS open failed: {exc}"}
+
+    if not slicer_bin:
+        return {"opened": False, "reason": "Local Bambu Studio / OrcaSlicer binary not found."}
+
+    if sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        return {"opened": False, "binary": str(slicer_bin), "reason": "No local GUI DISPLAY/WAYLAND_DISPLAY detected."}
+
+    try:
+        subprocess.Popen(
+            [str(slicer_bin), str(gcode_3mf_path)],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        return {"opened": True, "binary": str(slicer_bin)}
+    except OSError as exc:
+        return {"opened": False, "binary": str(slicer_bin), "reason": str(exc)}
+
+
 def export_offline_3mf_bundle(
     slice_sha256: str,
     part_id: str,
     version: int = 1,
     export_dir: str | Path | None = None,
     upload_gdrive_folder_id: str | None = None,
+    open_in_bambu_studio: bool = False,
     *,
     data_dir: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Export verified `<part_id>_v<version>.gcode.3mf` (+ `.stl`) into `druckdateien/` (Air-Gap handoff layout)."""
+    """Export verified `<part_id>_v<version>.gcode.3mf` (+ `.stl`) into `druckdateien/` (Air-Gap / Bambu Studio handoff)."""
     if not isinstance(part_id, str) or not part_id.strip():
         raise TransportError("INVALID_PART_ID", "`part_id` must be a non-empty identifier (e.g. 'P007').")
     clean_pid = part_id.strip()
@@ -865,7 +911,7 @@ def export_offline_3mf_bundle(
             raise TransportError("GDRIVE_UPLOAD_FAILED", f"gdrive upload to folder {folder_id!r} failed: {err_msg}")
         gdrive_result = {"uploaded": True, "folder_id": folder_id, "output": (proc.stdout or "").strip()[:300]}
 
-    return {
+    out_doc: dict[str, Any] = {
         "part_id": clean_pid,
         "version": version,
         "slice_sha256": receipt.slice_sha256,
@@ -877,6 +923,9 @@ def export_offline_3mf_bundle(
         "estimated_time_s": receipt.estimated_time_s,
         "gdrive": gdrive_result,
     }
+    if open_in_bambu_studio:
+        out_doc["bambu_studio_launch"] = _launch_local_bambu_studio(dst_3mf, data_dir)
+    return out_doc
 
 
 def record_empirical_print_outcome(

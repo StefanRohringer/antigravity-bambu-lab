@@ -141,14 +141,31 @@ def upload_gcode_3mf_via_ftps(
             remote_rel_dir = "/cache"
         except ftplib.error_perm as exc:
             code_str = str(exc).strip()[:3]
-            if code_str == "550":
-                raise TransportError(
-                    "FTPS_CLOUD_CHROOT_LOCKED",
-                    "FTPS 550 Permission denied on /cache: on Bambu Lab P2S / Auth-Control firmware, "
-                    "enable 'LAN Only Mode' and 'Developer Mode' on the printer touchscreen "
-                    "(Settings -> WLAN -> LAN Only Mode: ON -> Developer Mode: ON).",
-                ) from exc
-            raise TransportError("FTPS_CWD_FAILED", f"FTPS directory change to /cache failed ({code_str}).") from exc
+            if code_str in ("550", "553"):
+                # Freshly formatted USB flash drives on Bambu Lab P2S / H2-series often lack `/cache` until created.
+                mkd_ok = False
+                try:
+                    ftps.mkd("/cache")
+                    ftps.cwd("/cache")
+                    remote_rel_dir = "/cache"
+                    mkd_ok = True
+                except ftplib.all_errors:
+                    mkd_ok = False
+                if not mkd_ok:
+                    raise TransportError(
+                        "FTPS_CLOUD_CHROOT_LOCKED",
+                        "FTPS 550 Permission denied on /cache. On Bambu Lab P2S / H2-series / Auth-Control firmware, "
+                        "check BOTH hardware requirements: "
+                        "(1) Insert a FAT32/exFAT USB flash drive into the P2S USB port (FTPS :990 writes exclusively to "
+                        "external USB storage, not internal eMMC; MicroSD card on X1/P1/A1), and "
+                        "(2) Enable 'LAN Only Mode' and 'Developer Mode' on the touchscreen "
+                        "(P2S/H2/X1: Settings -> LAN Only -> LAN Only Mode: ON -> Developer Mode: ON; "
+                        "P1/A1: Settings -> WLAN -> LAN Only Mode: ON -> Developer Mode: ON). "
+                        "To print without a USB stick or while keeping Bambu Cloud / Bambu Handy active, use "
+                        "bambu_export_offline_3mf(..., open_in_bambu_studio=True).",
+                    ) from exc
+            else:
+                raise TransportError("FTPS_CWD_FAILED", f"FTPS directory change to /cache failed ({code_str}).") from exc
 
         try:
             resp = ftps.storbinary_no_unwrap(f"STOR {clean_remote_name}", payload)
@@ -159,10 +176,12 @@ def upload_gcode_3mf_via_ftps(
                     "FTPS_522_SESSION_REUSE_REJECTED",
                     "FTPS 522 SSL session reuse required: printer vsftpd rejected PASV data channel TLS session.",
                 ) from exc
-            if "550" in raw_err:
+            if "550" in raw_err or "553" in raw_err:
                 raise TransportError(
                     "FTPS_CLOUD_CHROOT_LOCKED",
-                    "FTPS 550 Permission denied during STOR: verify MicroSD storage and enable 'LAN Only Mode' + 'Developer Mode' on touchscreen.",
+                    "FTPS 550/553 write rejected during STOR: insert a FAT32/exFAT USB flash drive on Bambu Lab P2S/H2 "
+                    "(or MicroSD on X1/P1/A1) and enable 'LAN Only Mode' + 'Developer Mode' on the touchscreen "
+                    "(Settings -> LAN Only on P2S/H2/X1; Settings -> WLAN on P1/A1).",
                 ) from exc
             raise TransportError("FTPS_UPLOAD_FAILED", f"FTPS STOR upload failed ({raw_err[:160]}).") from exc
 

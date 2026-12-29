@@ -9,8 +9,8 @@ Native hardware plugin for **Google Antigravity** (Linux & macOS) connecting par
 bash plugins/bambu-lab/scripts/install_global.sh --bootstrap --verify
 ```
 
-1. **Wi-Fi Direct (`lan_direct`, Zero App Restart)**: On your Bambu touchscreen, enable **LAN Only Mode** + **Developer Mode** (+ **LAN Mode Liveview** for camera). Run `bambu_discover_printers` in chat — `bambu_configure_printer(..., prompt_access_code_gui=True)` opens a masked native OS password popup (`0600` Fernet-encrypted in `${PLUGIN_DATA}/secrets/`, active immediately in the live chat with zero App restart and rotatable anytime; terminal alternative: `python3 -B ~/.gemini/config/plugins/bambu-lab/scripts/bambu_mcp_server.py --set-access-code`).
-2. **Air-Gap / Bambu Studio (`offline_3mf`)**: Export forensically audited `.gcode.3mf` plates into `${PLUGIN_DATA}/druckdateien/` for 1-click opening in **Bambu Studio** or **OrcaSlicer**.
+1. **Wi-Fi Direct (`lan_direct`, Zero App Restart)**: On your Bambu touchscreen (**Settings → LAN Only** on P2S/H2/X1; **Settings → WLAN** on P1/A1), enable **LAN Only Mode**, **Developer Mode**, and **LAN Only Liveview** (for `:322` RTSPS camera), and insert a FAT32/exFAT **USB flash drive** on P2S/H2 (MicroSD on X1/P1/A1) for `:990` FTPS uploads. Run `bambu_discover_printers` in chat — `bambu_configure_printer(..., prompt_access_code_gui=True)` opens a masked native OS password popup (`0600` Fernet-encrypted in `${PLUGIN_DATA}/secrets/`, active immediately with zero App restart; terminal alternative: `python3 -B ~/.gemini/config/plugins/bambu-lab/scripts/bambu_mcp_server.py --set-access-code`).
+2. **Air-Gap / Stick-Less P2S / Cloud Mode (`offline_3mf`)**: Export forensically audited `.gcode.3mf` plates into `${PLUGIN_DATA}/druckdateien/` — pass `open_in_bambu_studio=True` on `bambu_export_offline_3mf` to open the pre-sliced plate directly in **Bambu Studio** (prints to P2S internal eMMC without a USB stick or while keeping Bambu Cloud / Bambu Handy active).
 3. **Remote Sandbox (`local_bridge`)**: Relay encrypted commands from remote cloud sessions via `bambu_local_bridge.py`.
 
 ## Mandatory 3-Stage Human Approval
