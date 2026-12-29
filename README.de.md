@@ -3,7 +3,7 @@
 **Version `1.0.0`** · **Lizenz: [MIT](LICENSE)** · **Autor: Stefan Rohringer** · **Plattform: Linux & macOS**  
 **Sprache / Language:** **[🇬🇧 English](README.md)** | **🇩🇪 Deutsch**
 
-Dieses Repository entwickelt, paketiert und testet **`bambu-lab`** (`v1.0.0`) — ein schlankes, eigenständiges natives **Antigravity-Plugin** (App, CLI & IDE unter Linux & macOS), das Text-Ideen im Chat durchgängig von CAD/Blender (`build123d`, `CadQuery`, `OpenSCAD`, `FreeCAD`, `Blender`) über 10-Punkte-Geometrie- & 6-Panel-QA, automatisches Slicing inkl. Stützen (`.gcode.3mf` + `slice_sha256`), interaktive 3D-G-Code-Schichtvorschau (`EN / DE`) & Live-WLAN-Kamera bis zum Direktdruck auf **Bambu Lab 3D-Druckern** führt (`lan_direct` über Heim-WLAN, `offline_3mf` für Bambu Studio, `local_bridge` für Remote-Chats, `cloud_readonly`).
+**3D Print Studio for Bambu Lab** (`bambu-lab`, `v1.0.0`) ist ein eigenständiges All-in-One-**Antigravity-Plugin** (App, CLI & IDE unter Linux & macOS), das Text-Ideen im Chat durchgängig von CAD/Blender (integriertes `build123d` & `CadQuery` sowie lokales `OpenSCAD`, `FreeCAD` oder `Blender`) über 10-Punkte-Geometrie- & 6-Panel-QA, automatisches Slicing mit lokalen **Bambu Studio / OrcaSlicer** 1:1-Werksprofilen (Stützen, Brim, Infill → `.gcode.3mf` + `slice_sha256`), interaktive 3D-G-Code-Schichtvorschau (`EN / DE`) & Live-WLAN-Kamera bis zur Druckübergabe an **Bambu Lab 3D-Drucker** führt (`lan_direct` direkt über Heim-WLAN, `offline_3mf` für Bambu Studio / Bambu Connect oder `local_bridge` für Remote-Chats).
 
 - **Vollständiges Benutzerhandbuch (12 kopierfertige Beispiel-Prompts):** **[`docs/USER_GUIDE.de.md`](docs/USER_GUIDE.de.md)** ([English](docs/USER_GUIDE.md))
 - **Versionshistorie & Changelog:** **[`docs/de/CHANGELOG.md`](docs/de/CHANGELOG.md)** ([English](CHANGELOG.md)) · **[`VERSION`](VERSION)**
@@ -23,7 +23,7 @@ Dieses Repository entwickelt, paketiert und testet **`bambu-lab`** (`v1.0.0`) �
 
 ## 60-Sekunden-Schnellstart (Linux & macOS)
 
-1. **Plugin schlank in die Antigravity Desktop App installieren (`~/.gemini/config/plugins/bambu-lab`)**:
+1. **Plugin in die Antigravity Desktop App installieren (`~/.gemini/config/plugins/bambu-lab`)**:
    ```bash
    bash plugins/bambu-lab/scripts/install_global.sh --bootstrap --verify
    ```
@@ -31,7 +31,7 @@ Dieses Repository entwickelt, paketiert und testet **`bambu-lab`** (`v1.0.0`) �
 2. **Plugin in der Antigravity App öffnen & Drucker per WLAN koppeln**:
    - **Settings → General → Interface Layout → Software Engineering** → **Plugins → Installed → 3D Print Studio for Bambu Lab (`1.0.0`)**.
    - Für drahtlosen Direktdruck & Live-Kamera über dein Heim-WLAN am Drucker-Touchscreen aktivieren *(kein Netzwerkkabel nötig — läuft komplett über WLAN!)*:
-     - **Bambu Lab P2S / H2 / X1:** **Zahnrad (`Einstellungen`) → `Nur LAN` (`LAN Only`) → `Nur-LAN-Modus`: EIN** (+ **`Live-Ansicht`: EIN**) → darunter **`Entwicklermodus`: EIN** + **FAT32-USB-Stick** im P2S/H2-USB-Port (in 5 Sek. direkt am Touchscreen formatieren unter **`Einstellungen → USB-Speicher → Externen Speicher formatieren`**; live geprüft via `sdcard_present: true`). *Ohne USB-Stick oder im Cloud-Modus einfach auf Deutsch im Chat schreiben: „Öffne mir die fertig geslicete Datei jetzt direkt in Bambu Studio!“ (kein Code nötig — der Agent setzt intern `open_in_bambu_studio=True` bzw. `bambu-connect://import-file`).*
+     - **Bambu Lab P2S / H2 / X1:** **Zahnrad (`Einstellungen`) → `Nur LAN` (`LAN Only`) → `Nur-LAN-Modus`: EIN** (+ **`LAN-Modus-Liveansicht`: EIN** unter `Nur LAN` oder `Allgemein`) → **`Entwicklermodus`: EIN** + Speichermedium (**FAT32-USB-Stick** im P2S/H2-USB-Port — in 5 Sek. formatieren unter **`Einstellungen → USB-Speicher → Externen Speicher formatieren`**; **MicroSD-Karte** beim X1; live geprüft via `sdcard_present: true`). *Ohne USB-Stick oder im Cloud-Modus einfach auf Deutsch im Chat schreiben: „Öffne mir die fertig geslicete Datei jetzt direkt in Bambu Studio!“ (kein Code nötig — der Agent setzt intern `open_in_bambu_studio=True` bzw. `bambu-connect://import-file`).*
      - **A1 / A1 Mini:** **`Einstellungen` → Seite 3 → `Nur-LAN-Modus`: EIN → `Entwicklermodus`: EIN** · **P1S / P1P:** **`Einstellungen` → `WLAN` → `Nur-LAN-Modus`: EIN → `Entwicklermodus`: EIN**.
    - **Geschützter 8-stelliger Zugangscode OHNE App-Neustart & ohne Karten-Kollision:** `bambu_configure_printer(..., prompt_access_code_gui=True)` öffnet ein maskiertes System-Passwortfenster (`zenity` / `kdialog` / `osascript` / `tkinter` / `127.0.0.1`-Tresor) und verschlüsselt direkt nach `~/.gemini/antigravity/plugin_data/bambu-lab/secrets/` (`0600` Fernet) — **sofort im laufenden Chat aktiv, ohne Antigravity-Neustart und beliebig oft rotierbar** (Terminal-Alternative: `python3 -B ~/.gemini/config/plugins/bambu-lab/scripts/bambu_mcp_server.py --set-access-code`).
    - **Antigravity Mobile (Android & iOS) über Remote Control:** Kopple deine lokale Antigravity Desktop App oder `agy --hub` per **Remote Control**, um vom Smartphone aus Bauteile zu entwerfen, die interaktive 3D-G-Code-Schichtvorschau + 1080p-Live-Kamera zu prüfen und Stufe-3-Druckstarts (`force_ask`) bequem per Push-Benachrichtigung (*Needs you*) freizugeben.
@@ -82,7 +82,7 @@ Dieses Repository entwickelt, paketiert und testet **`bambu-lab`** (`v1.0.0`) �
 ├── scripts/
 │   └── validate_plugin.py               # Strikter Offline-Plugin-Validator (Repo-Tool)
 ├── plugins/
-│   └── bambu-lab/                       # Schlankes Plugin-Paket (${PLUGIN_ROOT})
+│   └── bambu-lab/                       # Installierbares Antigravity-Plugin (${PLUGIN_ROOT})
 │       ├── plugin.json                  # Striktes Antigravity-v1-Manifest (MIT, v1.0.0)
 │       ├── README.md                    # Kompakte App-Overview-Karte (~4,0 KB)
 │       ├── LICENSE                      # MIT-Lizenz (Stefan Rohringer)
