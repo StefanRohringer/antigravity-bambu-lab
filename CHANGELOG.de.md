@@ -6,6 +6,23 @@ Alle wesentlichen Änderungen an **Antigravity Bambu Lab 3D Print Studio (`bambu
 
 ---
 
+## [1.1.0] - 2026-12-29
+
+### Hinzugefügt
+- **Vollständige Antigravity-Plugin-Spezifikation & Marketplace-Readiness (`agy plugin validate --strict`)**:
+  - Gebündelte Custom Agents unter [`plugins/bambu-lab/agents/`](plugins/bambu-lab/agents/): [`bambu-print-engineer.md`](plugins/bambu-lab/agents/bambu-print-engineer.md) (`mainAgent: true`, `subagent: true`, direkt wählbar in der App oder via `agy --agent bambu-print-engineer`) sowie [`bambu-safety-auditor.md`](plugins/bambu-lab/agents/bambu-safety-auditor.md) (Read-only 3D-Mesh- & `.gcode.3mf`-Sicherheitsprüfer) für den **Agents**-Tab.
+  - Dateibasierte Glob-Regel [`plugins/bambu-lab/rules/bambu-3d-files.md`](plugins/bambu-lab/rules/bambu-3d-files.md) (`trigger: glob`, kommagetrennter `globs`-String für `.scad`, `.step`, `.stp`, `.stl`, `.3mf`, `.obj`, `.blend`, `.FCStd`) ergänzend zu [`rules/AGENTS.md`](plugins/bambu-lab/rules/AGENTS.md) für den **Rules**-Tab.
+  - Skill-Referenz [`skills/bambu-design-to-print/references/approval-gates.md`](plugins/bambu-lab/skills/bambu-design-to-print/references/approval-gates.md) sowie `license`- und `compatibility`-Frontmatter in allen drei `SKILL.md`-Dateien.
+  - Strikter Offline-Validator [`plugins/bambu-lab/scripts/validate_plugin.py`](plugins/bambu-lab/scripts/validate_plugin.py) (`--strict`, `--json`, `0755`), direkt integriert in `install_global.sh --verify`.
+
+### Geändert
+- **Strikte Konformität mit `https://antigravity.google/schemas/v1/plugin.json`**:
+  - `"category": "hardware"` nach `"extensions": {"com.google.antigravity": {"category": "hardware"}}` verschoben (`additionalProperties: false` im offiziellen v1-Schema), `author.url`, `homepage` und `repository` ergänzt und `description` auf `148` Zeichen (`120–160` Marketplace-Empfehlung) optimiert.
+  - `"enabled": true` ergänzt und [`plugins/bambu-lab/hooks.json`](plugins/bambu-lab/hooks.json) auf relativen `./scripts/pre_print_safety_hook.py`-Aufruf ohne literales `${PLUGIN_ROOT}` umgestellt.
+  - [`plugins/bambu-lab/assets/logo.svg`](plugins/bambu-lab/assets/logo.svg) auf `~10 %` transparenten Außenabstand (`13 px` im `128 × 128`-Quadrat) mit Light-/Dark-Kontrastrand aktualisiert.
+
+---
+
 ## [1.0.0] - 2026-12-29
 
 ### Hinzugefügt

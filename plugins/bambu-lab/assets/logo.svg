@@ -9,19 +9,20 @@
       <stop offset="100%" stop-color="#00AE42"/>
     </linearGradient>
   </defs>
-  <rect x="6" y="6" width="116" height="116" rx="24" fill="url(#bgGrad)" stroke="#2C3E50" stroke-width="3"/>
+  <!-- ~10% transparent outer padding (13px inset inside 128x128) with dual Light/Dark theme contrast ring -->
+  <rect x="13" y="13" width="102" height="102" rx="22" fill="url(#bgGrad)" stroke="#64748B" stroke-width="2.5"/>
   <!-- Printer CoreXY Gantry Frame -->
-  <rect x="22" y="22" width="84" height="84" rx="10" fill="none" stroke="#47596B" stroke-width="4"/>
+  <rect x="26" y="26" width="76" height="76" rx="9" fill="none" stroke="#47596B" stroke-width="3.5"/>
   <!-- X-Axis Carbon Rod -->
-  <line x1="22" y1="42" x2="106" y2="42" stroke="#8FA3B8" stroke-width="4" stroke-linecap="round"/>
+  <line x1="26" y1="44" x2="102" y2="44" stroke="#94A3B8" stroke-width="3.5" stroke-linecap="round"/>
   <!-- Toolhead & Nozzle -->
-  <rect x="52" y="30" width="24" height="22" rx="4" fill="#E6EEF6" stroke="#1B2632" stroke-width="2"/>
-  <rect x="58" y="35" width="12" height="5" rx="1.5" fill="#00AE42"/>
-  <polygon points="59,52 69,52 65,60 63,60" fill="#F59E0B"/>
+  <rect x="53" y="33" width="22" height="20" rx="4" fill="#F1F5F9" stroke="#1B2632" stroke-width="2"/>
+  <rect x="58" y="37" width="12" height="5" rx="1.5" fill="#00AE42"/>
+  <polygon points="59,53 69,53 65,60 63,60" fill="#F59E0B"/>
   <!-- Layered 3D Printed Part on Plate -->
-  <path d="M44 92 L84 92 L78 66 L50 66 Z" fill="url(#bambuGreen)" opacity="0.95"/>
-  <line x1="48" y1="74" x2="80" y2="74" stroke="#0B3B1E" stroke-width="2" opacity="0.45"/>
-  <line x1="46" y1="83" x2="82" y2="83" stroke="#0B3B1E" stroke-width="2" opacity="0.45"/>
+  <path d="M46 89 L82 89 L77 65 L51 65 Z" fill="url(#bambuGreen)" opacity="0.96"/>
+  <line x1="50" y1="73" x2="78" y2="73" stroke="#0B3B1E" stroke-width="2" opacity="0.45"/>
+  <line x1="48" y1="81" x2="80" y2="81" stroke="#0B3B1E" stroke-width="2" opacity="0.45"/>
   <!-- Textured PEI Build Plate -->
-  <rect x="28" y="92" width="72" height="6" rx="3" fill="#00AE42"/>
+  <rect x="32" y="89" width="64" height="5.5" rx="2.75" fill="#00AE42"/>
 </svg>

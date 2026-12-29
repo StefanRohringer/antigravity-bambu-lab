@@ -7,6 +7,23 @@ This project adheres to **[Semantic Versioning 2.0.0](https://semver.org/)** (`M
 
 ---
 
+## [1.1.0] - 2026-12-29
+
+### Added
+- **Full Antigravity Plugin Specification & Marketplace Readiness (`agy plugin validate --strict`)**:
+  - Bundled custom agents under [`plugins/bambu-lab/agents/`](plugins/bambu-lab/agents/): [`bambu-print-engineer.md`](plugins/bambu-lab/agents/bambu-print-engineer.md) (`mainAgent: true`, `subagent: true`, selectable via App UI or `agy --agent bambu-print-engineer`) and [`bambu-safety-auditor.md`](plugins/bambu-lab/agents/bambu-safety-auditor.md) (read-only 3D mesh & `.gcode.3mf` forensic subagent), populating the **Agents** tab in Antigravity.
+  - Glob-triggered rule [`plugins/bambu-lab/rules/bambu-3d-files.md`](plugins/bambu-lab/rules/bambu-3d-files.md) (`trigger: glob`, comma-separated `globs` string for `.scad`, `.step`, `.stp`, `.stl`, `.3mf`, `.obj`, `.blend`, `.FCStd`) alongside always-on [`rules/AGENTS.md`](plugins/bambu-lab/rules/AGENTS.md), populating the **Rules** tab.
+  - Skill-scoped approval gate reference [`skills/bambu-design-to-print/references/approval-gates.md`](plugins/bambu-lab/skills/bambu-design-to-print/references/approval-gates.md) plus `license` and `compatibility` frontmatter across all three `SKILL.md` files.
+  - Pure-stdlib offline strict validator [`plugins/bambu-lab/scripts/validate_plugin.py`](plugins/bambu-lab/scripts/validate_plugin.py) (`--strict`, `--json`, `0755`), integrated into `install_global.sh --verify`.
+
+### Changed
+- **Strict `https://antigravity.google/schemas/v1/plugin.json` Compliance**:
+  - Moved custom `"category": "hardware"` metadata into `"extensions": {"com.google.antigravity": {"category": "hardware"}}` to satisfy `"additionalProperties": false` in the official v1 JSON schema, added `author.url`, `homepage`, and `repository`, and tuned `description` to `148` characters (`120–160` Marketplace card sweet spot).
+  - Added `"enabled": true` and migrated [`plugins/bambu-lab/hooks.json`](plugins/bambu-lab/hooks.json) to relative `./scripts/pre_print_safety_hook.py` execution without literal `${PLUGIN_ROOT}` template tokens.
+  - Updated [`plugins/bambu-lab/assets/logo.svg`](plugins/bambu-lab/assets/logo.svg) with `~10%` transparent outer padding (`13 px` inset inside `128 × 128`) and high-contrast Light/Dark border.
+
+---
+
 ## [1.0.0] - 2026-12-29
 
 ### Added

@@ -1,6 +1,13 @@
 ---
 name: bambu-printer-connect
-description: Connect, discover, authenticate, monitor, preview live camera feeds, and control Bambu Lab 3D printers across LAN Direct (Implicit FTPS :990 + TLS MQTT :8883), Local LAN Bridge for remote cloud sandboxes, and Air-Gap offline .gcode.3mf export.
+description: >-
+  Discover, authenticate, monitor, capture live camera snapshots, rotate LAN
+  Access Codes, and control Bambu Lab 3D printers via Wi-Fi LAN Direct (FTPS
+  :990 + TLS MQTT :8883), Local LAN Bridge, or Air-Gap .gcode.3mf export. Use
+  when connecting a Bambu Lab printer, checking AMS or temperatures, viewing
+  the live camera, rotating credentials, or pausing/stopping prints.
+license: MIT
+compatibility: Python 3.10+ on Linux or macOS; Wi-Fi LAN Developer Mode, Local LAN Bridge, or Air-Gap offline 3MF
 ---
 
 # Bambu Lab Printer Connectivity & Security Setup (`bambu-printer-connect`)

@@ -1,12 +1,13 @@
 {
   "bambu-pre-print-safety-gate": {
+    "enabled": true,
     "PreToolUse": [
       {
         "matcher": "(call_mcp_tool|.*bambu_(start_print|control_print|send_raw_command).*)",
         "hooks": [
           {
             "type": "command",
-            "command": "PATH=\"/opt/homebrew/bin:/usr/local/bin${HOME:+:${HOME}/.local/bin}${PATH:+:${PATH}}\"; PYTHONDONTWRITEBYTECODE=1; export PATH PYTHONDONTWRITEBYTECODE; if [ -n \"${PLUGIN_ROOT:-}\" ] && [ -f \"${PLUGIN_ROOT}/scripts/pre_print_safety_hook.py\" ]; then _hook=\"${PLUGIN_ROOT}/scripts/pre_print_safety_hook.py\"; else _hook=\"./scripts/pre_print_safety_hook.py\"; fi; if [ -f \"$_hook\" ] && _out=\"$(python3 -B \"$_hook\")\" && [ -n \"$_out\" ]; then printf '%s\\n' \"$_out\"; else printf '%s\\n' '{\"decision\":\"deny\",\"reason\":\"SAFETY BLOCK: python3 runtime unavailable or failed while verifying Bambu print safety receipt.\"}'; fi; exit 0",
+            "command": "PATH=\"/opt/homebrew/bin:/usr/local/bin${HOME:+:${HOME}/.local/bin}${PATH:+:${PATH}}\"; PYTHONDONTWRITEBYTECODE=1; export PATH PYTHONDONTWRITEBYTECODE; _hook=\"./scripts/pre_print_safety_hook.py\"; if [ ! -f \"$_hook\" ]; then _pr=\"$(printenv PLUGIN_ROOT 2>/dev/null || true)\"; if [ -n \"$_pr\" ] && [ -f \"$_pr/scripts/pre_print_safety_hook.py\" ]; then _hook=\"$_pr/scripts/pre_print_safety_hook.py\"; fi; fi; if [ -f \"$_hook\" ] && _out=\"$(python3 -B \"$_hook\")\" && [ -n \"$_out\" ]; then printf '%s\\n' \"$_out\"; else printf '%s\\n' '{\"decision\":\"deny\",\"reason\":\"SAFETY BLOCK: python3 runtime unavailable or failed while verifying Bambu print safety receipt.\"}'; fi; exit 0",
             "timeout": 10
           }
         ]

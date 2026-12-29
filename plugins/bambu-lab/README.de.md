@@ -1,9 +1,9 @@
 # Bambu Lab 3D Print Studio — Natives Antigravity Plugin (`bambu-lab`)
 
-**Version `1.0.0`** · **Lizenz: [MIT](./LICENSE)** · **Autor: Stefan Rohringer** · **Plattform: Linux & macOS**  
+**Version `1.1.0`** · **Lizenz: [MIT](./LICENSE)** · **Autor: Stefan Rohringer** · **Plattform: Linux & macOS**  
 **Sprache:** **[🇬🇧 English](./README.md)** | **🇩🇪 Deutsch**
 
-`bambu-lab` (`v1.0.0`) ist ein eigenständiges All-in-One-Hardware-Plugin für die **Antigravity Desktop App** (Linux & macOS). Du beschreibst per Text im Chat einfach deine Idee — das Plugin erstellt das 3D-Modell (parametrisches CAD oder Blender), prüft Geometrie und Überhänge, slicet vollautomatisch (inklusive Stützen, Brim, Infill und Druckprofilen) in eine forensisch geprüfte `.gcode.3mf`, zeigt dir die interaktive 3D-G-Code-Schichtvorschau (`EN / DE`) sowie ein Live-WLAN-Kamerabild im Chat und **sendet den Druck nach zwingender mehrstufiger menschlicher Freigabe direkt über dein WLAN an deinen Bambu Lab 3D-Drucker**.
+`bambu-lab` (`v1.1.0`) ist ein eigenständiges All-in-One-Hardware-Plugin für **Google Antigravity** (App, CLI & IDE unter Linux & macOS). Du beschreibst per Text im Chat einfach deine Idee — das Plugin erstellt das 3D-Modell (parametrisches CAD oder Blender), prüft Geometrie und Überhänge, slicet vollautomatisch (inklusive Stützen, Brim, Infill und Druckprofilen) in eine forensisch geprüfte `.gcode.3mf`, zeigt dir die interaktive 3D-G-Code-Schichtvorschau (`EN / DE`) sowie ein Live-WLAN-Kamerabild im Chat und **sendet den Druck nach zwingender mehrstufiger menschlicher Freigabe direkt über dein WLAN an deinen Bambu Lab 3D-Drucker**.
 
 > [!CAUTION]
 > **Zwingende Menschliche Freigabe (Human-in-the-Loop Hardware-Sicherheit):**
@@ -55,22 +55,31 @@ flowchart LR
   - **Slicer**: **Bambu Studio** `02.08+` / `02.09+` oder **OrcaSlicer** (ohne externen Slicer übernimmt der eingebaute planare FFF-Slicer direkt).
   - **CAD & 3D**: `build123d` & `cadquery` (automatisch in `${PLUGIN_DATA}/venv`), optional `openscad`, `freecadcmd` / `FreeCAD.app` und `blender` (`4.x` / `5.x`).
 
-### Schritt 1 — Plugin global installieren (~15 Sekunden)
+### Schritt 1 — Plugin validieren & global installieren (~15 Sekunden)
 
 ```bash
-# Schnelle Installation nach ~/.gemini/config/plugins/bambu-lab:
-bash plugins/bambu-lab/scripts/install_global.sh --verify
+# Option A — Offizielle Antigravity CLI:
+agy plugin validate --strict ./plugins/bambu-lab
+agy plugin install ./plugins/bambu-lab
+agy plugin list
+agy agents
 
-# Oder direkt inklusive vollständiger Python-3D/CAD-Umgebung (~/.local/share/antigravity-bambu-lab/venv):
+# Option B — Standalone-Installer (kopiert nach ~/.gemini/config/plugins/bambu-lab inkl. optionaler Python-3D/CAD-Venv):
+bash plugins/bambu-lab/scripts/install_global.sh --verify
 bash plugins/bambu-lab/scripts/install_global.sh --bootstrap --verify
 ```
 
-Unterstützte Installer-Flags: `--target-dir <ordner>`, `--data-dir <ordner>`, `--bootstrap` / `--bootstrap-venv`, `--verify`, `--dry-run`, `-V` / `--version`.
+Unterstützte Installer-Flags: `--target-dir <ordner>`, `--data-dir <ordner>`, `--bootstrap` / `--bootstrap-venv`, `--verify` (inkl. striktem `v1`-Schema-Validator [`scripts/validate_plugin.py`](./scripts/validate_plugin.py)), `--dry-run`, `-V` / `--version` (`bambu-lab 1.1.0`).
 
-### Schritt 2 — Plugin in der Antigravity App aktivieren
+### Schritt 2 — Plugin in der Antigravity App oder CLI nutzen
 
 1. Öffne **Settings → General → Interface Layout** und wähle **Software Engineering**.
-2. Öffne **Plugins → Installed** und prüfe bzw. aktiviere **Bambu Lab 3D Print Studio** (`bambu-lab` `v1.0.0`).
+2. Öffne **Plugins → Installed → Bambu Lab 3D Print Studio** (`bambu-lab` `v1.1.0`) — dort sind alle 5 Reiter vollständig ausgestattet:
+   - **Overview**: 3 anklickbare Starter-Prompt-Chips und Handbuch.
+   - **Skills**: `/bambu-design-to-print`, `/bambu-dfm-and-slicing` und `/bambu-printer-connect` (automatisch aus natürlicher Sprache oder direkt per `/<skill-name>`).
+   - **MCP**: `bambu-lab_bambu` (`14` Tools + `2` interaktive `EN / DE` SEP-1865 UI-Ressourcen).
+   - **Agents**: `bambu-print-engineer` (direkt wählbarer Hauptagent oder via `agy --agent bambu-print-engineer`) sowie `bambu-safety-auditor` (Read-only 3MF- & Druckbarkeits-Prüfagent).
+   - **Rules**: `AGENTS.md` (Always-on Hardware- & Credential-Schutzregeln) und `bambu-3d-files.md` (automatische Glob-Regel für `*.scad, *.step, *.stp, *.stl, *.3mf, *.obj, *.blend, *.FCStd`).
 
 ### Schritt 3 — Bambu Lab Drucker für drahtlosen WLAN-Zugriff vorbereiten
 

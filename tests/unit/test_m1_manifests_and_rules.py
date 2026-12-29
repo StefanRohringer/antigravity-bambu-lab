@@ -44,20 +44,24 @@ def test_plugin_json_schema_and_required_fields() -> None:
     assert manifest["name"] == "bambu-lab"
     assert isinstance(manifest["displayName"], str) and "Bambu" in manifest["displayName"]
     assert re.fullmatch(r"\d+\.\d+\.\d+", manifest["version"])
-    assert manifest["version"] == "1.0.0"
+    assert manifest["version"] == "1.1.0"
     assert (WORKSPACE_ROOT / "VERSION").read_text(encoding="utf-8").strip() == manifest["version"]
     assert (PLUGIN_ROOT / "VERSION").read_text(encoding="utf-8").strip() == manifest["version"]
     assert f'version = "{manifest["version"]}"' in (WORKSPACE_ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert manifest["category"] == "hardware"
-    assert isinstance(manifest["description"], str) and len(manifest["description"]) >= 40
+    assert "category" not in manifest, "Root plugin.json schema sets additionalProperties: false"
+    assert manifest["extensions"]["com.google.antigravity"]["category"] == "hardware"
+    assert isinstance(manifest["description"], str) and 120 <= len(manifest["description"]) <= 160
     assert manifest["logo"] == "assets/logo.svg"
     assert (PLUGIN_ROOT / manifest["logo"]).is_file()
     assert isinstance(manifest["author"], dict) and manifest["author"].get("name") == "Stefan Rohringer"
+    assert str(manifest["author"].get("url", "")).startswith("https://")
+    assert str(manifest.get("homepage", "")).startswith("https://")
+    assert str(manifest.get("repository", "")).startswith("https://")
     assert manifest["license"] == "MIT"
     assert manifest["disabled"] is False
     assert isinstance(manifest["keywords"], list) and "bambu-lab" in manifest["keywords"]
     assert "p2s" in manifest["keywords"] and "3mf" in manifest["keywords"]
-    assert isinstance(manifest["suggestedPrompts"], list) and len(manifest["suggestedPrompts"]) >= 2
+    assert isinstance(manifest["suggestedPrompts"], list) and 2 <= len(manifest["suggestedPrompts"]) <= 3
 
 
 def test_mcp_config_json_stdio_entrypoint() -> None:
@@ -85,6 +89,7 @@ def test_hooks_json_root_location_matcher_and_dual_shell_execution(tmp_path: Pat
     hooks_cfg = json.loads(HOOKS_JSON.read_text(encoding="utf-8"))
     assert isinstance(hooks_cfg, dict) and len(hooks_cfg) == 1
     hook_group = next(iter(hooks_cfg.values()))
+    assert hook_group.get("enabled") is True
     assert "PreToolUse" in hook_group
     pre_rules = hook_group["PreToolUse"]
     assert isinstance(pre_rules, list) and len(pre_rules) == 1
@@ -104,6 +109,8 @@ def test_hooks_json_root_location_matcher_and_dual_shell_execution(tmp_path: Pat
     assert cmd_entry["type"] == "command"
     assert cmd_entry["timeout"] == 10
     sh_cmd = cmd_entry["command"]
+    assert "${PLUGIN_ROOT}" not in sh_cmd, "hooks.json must use relative ./scripts/... paths per Antigravity checklist"
+    assert "./scripts/pre_print_safety_hook.py" in sh_cmd
 
     stdin_payload = json.dumps(
         {
@@ -199,3 +206,73 @@ def test_rules_agents_md_budget_and_safety_directives() -> None:
     ]
     for phrase in required_phrases:
         assert phrase in text, f"Expected mandatory rule directive {phrase!r} in rules/AGENTS.md"
+
+
+def test_bundled_agents_and_glob_rule_follow_antigravity_spec() -> None:
+    engineer_md = PLUGIN_ROOT / "agents" / "bambu-print-engineer.md"
+    auditor_md = PLUGIN_ROOT / "agents" / "bambu-safety-auditor.md"
+    glob_rule_md = PLUGIN_ROOT / "rules" / "bambu-3d-files.md"
+
+    for agent_path, expected_name, expect_main in (
+        (engineer_md, "bambu-print-engineer", "mainAgent: true"),
+        (auditor_md, "bambu-safety-auditor", "mainAgent: false"),
+    ):
+        assert agent_path.is_file()
+        txt = agent_path.read_text(encoding="utf-8")
+        assert txt.startswith("---\n")
+        assert f"name: {expected_name}" in txt
+        assert expect_main in txt
+        assert "subagent: true" in txt
+        assert "commandExecutionPolicy: sandbox" in txt
+
+    assert glob_rule_md.is_file()
+    rule_txt = glob_rule_md.read_text(encoding="utf-8")
+    assert "trigger: glob" in rule_txt
+    assert 'globs: "**/*.scad, **/*.step, **/*.stp, **/*.stl, **/*.3mf, **/*.obj, **/*.blend, **/*.FCStd"' in rule_txt
+
+
+def test_validate_plugin_strict_passes_and_rejects_schema_violations(tmp_path: Path) -> None:
+    validator = PLUGIN_ROOT / "scripts" / "validate_plugin.py"
+    assert validator.is_file() and os.access(validator, os.X_OK)
+
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    ok_proc = subprocess.run(
+        ["python3", "-B", str(validator), "--strict", "--json", str(PLUGIN_ROOT)],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=15,
+        check=False,
+    )
+    assert ok_proc.returncode == 0, ok_proc.stdout + ok_proc.stderr
+    report = json.loads(ok_proc.stdout)
+    assert report["strict_valid"] is True
+    assert report["counts"] == {"error": 0, "warning": 0, "note": 0}
+
+    # Mutated plugin copy with forbidden unknown root key and YAML-array globs fails --strict
+    bad_plugin = tmp_path / "bad_plugin"
+    bad_plugin.mkdir()
+    bad_manifest = json.loads(PLUGIN_MANIFEST.read_text(encoding="utf-8"))
+    bad_manifest["category"] = "hardware"
+    (bad_plugin / "plugin.json").write_text(json.dumps(bad_manifest), encoding="utf-8")
+    (bad_plugin / "README.md").write_text("# Bad\n", encoding="utf-8")
+    (bad_plugin / "rules").mkdir()
+    (bad_plugin / "rules" / "bad-glob.md").write_text(
+        "---\ntrigger: glob\nglobs:\n  - \"**/*.stl\"\n---\nBody\n",
+        encoding="utf-8",
+    )
+
+    bad_proc = subprocess.run(
+        ["python3", "-B", str(validator), "--strict", "--json", str(bad_plugin)],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=15,
+        check=False,
+    )
+    assert bad_proc.returncode == 1
+    bad_report = json.loads(bad_proc.stdout)
+    assert bad_report["valid"] is False
+    msgs = " ".join(f["message"] for f in bad_report["findings"])
+    assert "additionalProperties: false" in msgs
+    assert "comma-separated string" in msgs

@@ -23,7 +23,7 @@ def _resolve_runtime_version() -> str:
                 return ver.strip()
         except Exception:
             pass
-    return "1.0.0"
+    return "1.1.0"
 
 
 __version__: str = _resolve_runtime_version()

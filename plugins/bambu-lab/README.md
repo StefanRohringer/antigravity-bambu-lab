@@ -1,9 +1,9 @@
 # Bambu Lab 3D Print Studio — Native Antigravity Plugin (`bambu-lab`)
 
-**Version `1.0.0`** · **License: [MIT](./LICENSE)** · **Author: Stefan Rohringer** · **Platform: Linux & macOS**  
+**Version `1.1.0`** · **License: [MIT](./LICENSE)** · **Author: Stefan Rohringer** · **Platform: Linux & macOS**  
 **Language:** **🇬🇧 English** | **[🇩🇪 Deutsch](./README.de.md)**
 
-`bambu-lab` (`v1.0.0`) is a standalone, all-in-one native hardware plugin for the **Antigravity Desktop App** (Linux & macOS). Describe any 3D product idea in plain text in chat — the plugin generates precision parametric CAD or Blender geometry, runs 10-point geometric and overhang QA, slices automatically (including supports, brim, infill, and material profiles) into a forensically verified `.gcode.3mf`, renders an interactive 3D G-code layer viewer (`EN / DE`) and live Wi-Fi camera snapshot in chat, and **dispatches the print over Wi-Fi to your Bambu Lab 3D printer strictly after multi-stage human approval**.
+`bambu-lab` (`v1.1.0`) is a standalone, all-in-one native hardware plugin for **Google Antigravity** (App, CLI, and IDE on Linux & macOS). Describe any 3D product idea in plain text in chat — the plugin generates precision parametric CAD or Blender geometry, runs 10-point geometric and overhang QA, slices automatically (including supports, brim, infill, and material profiles) into a forensically verified `.gcode.3mf`, renders an interactive 3D G-code layer viewer (`EN / DE`) and live Wi-Fi camera snapshot in chat, and **dispatches the print over Wi-Fi to your Bambu Lab 3D printer strictly after multi-stage human approval**.
 
 > [!CAUTION]
 > **Mandatory Human-in-the-Loop Hardware Safety:**
@@ -55,13 +55,17 @@ flowchart LR
   - **Slicer**: **Bambu Studio** `02.08+` / `02.09+` or **OrcaSlicer**. When neither is installed, the built-in planar FFF slicer (`trimesh` + `shapely`) slices directly into forensically verified `.gcode.3mf` archives.
   - **CAD & 3D**: `build123d` & `cadquery` (auto-installed in `${PLUGIN_DATA}/venv`), optional `openscad`, `freecadcmd` / `FreeCAD.app`, and `blender` (`4.x` / `5.x`). Interoperates seamlessly with `cad`, `blender`, `robotics`, `tripo-3d`, and `meshy` plugins.
 
-### Step 1 — Install Globally (~15 Seconds)
+### Step 1 — Validate & Install Globally (~15 Seconds)
 
 ```bash
-# Fast global install into ~/.gemini/config/plugins/bambu-lab:
-bash plugins/bambu-lab/scripts/install_global.sh --verify
+# Option A — Official Antigravity CLI:
+agy plugin validate --strict ./plugins/bambu-lab
+agy plugin install ./plugins/bambu-lab
+agy plugin list
+agy agents
 
-# Or pre-install the isolated Python 3D/CAD environment immediately (~/.local/share/antigravity-bambu-lab/venv):
+# Option B — Standalone installer (copies to ~/.gemini/config/plugins/bambu-lab + optional Python CAD/3D venv bootstrap):
+bash plugins/bambu-lab/scripts/install_global.sh --verify
 bash plugins/bambu-lab/scripts/install_global.sh --bootstrap --verify
 ```
 
@@ -71,14 +75,19 @@ Supported installer flags:
 - `--target-dir <dir>`: Custom plugin install path (default: `~/.gemini/config/plugins/bambu-lab`)
 - `--data-dir <dir>`: Custom `${PLUGIN_DATA}` directory (default: `~/.local/share/antigravity-bambu-lab`)
 - `--bootstrap`, `--bootstrap-venv`: Immediately install all 16 CAD/mesh/slicer/MCP packages from [`requirements.txt`](./requirements.txt) into `${PLUGIN_DATA}/venv`
-- `--verify`: Run offline post-install checks on manifests, safety hook, MCP `stdio`/`--cli`, local bridge, SemVer sync, and zero `__pycache__`
+- `--verify`: Run strict Antigravity `v1` manifest/component validation ([`scripts/validate_plugin.py`](./scripts/validate_plugin.py)) plus offline checks on safety hook, MCP `stdio`/`--cli`, local bridge, SemVer sync, and zero `__pycache__`
 - `--dry-run`: Preview all planned operations and path guards without modifying disk
-- `-V`, `--version`: Print plugin version (`bambu-lab 1.0.0`) and exit
+- `-V`, `--version`: Print plugin version (`bambu-lab 1.1.0`) and exit
 
-### Step 2 — Enable Plugin in the Antigravity App
+### Step 2 — Inspect & Use in the Antigravity App or CLI
 
 1. Open **Settings → General → Interface Layout** and select **Software Engineering** (so the Plugins & MCP panel is visible).
-2. Open **Plugins → Installed**, verify **Bambu Lab 3D Print Studio** (`bambu-lab` `v1.0.0`) is enabled, and confirm its MCP tools and `PreToolUse` safety hook are active.
+2. Open **Plugins → Installed → Bambu Lab 3D Print Studio** (`bambu-lab` `v1.1.0`) to inspect all 5 populated component tabs:
+   - **Overview**: 3 clickable starter prompt chips and this `README.md`.
+   - **Skills**: `/bambu-design-to-print`, `/bambu-dfm-and-slicing`, and `/bambu-printer-connect` (triggered automatically from natural chat or via `/<skill-name>`).
+   - **MCP**: `bambu-lab_bambu` (`14` tools + `2` interactive `EN / DE` SEP-1865 UI resources).
+   - **Agents**: `bambu-print-engineer` (selectable primary agent via UI or `agy --agent bambu-print-engineer`, and background subagent) and `bambu-safety-auditor` (read-only printability & 3MF forensic reviewer).
+   - **Rules**: `AGENTS.md` (always-on hardware & credential guardrails) and `bambu-3d-files.md` (glob-triggered for `*.scad, *.step, *.stp, *.stl, *.3mf, *.obj, *.blend, *.FCStd`).
 
 ### Step 3 — Prepare Your Bambu Lab Printer for Wireless Wi-Fi Access
 

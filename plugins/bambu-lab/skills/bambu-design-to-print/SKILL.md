@@ -1,11 +1,18 @@
 ---
 name: bambu-design-to-print
-description: End-to-end natural-language 3D product design, CAD/Blender generation, 6-panel visual inspection, printability verification, automatic Bambu Studio slicing, interactive 3D preview, and gated physical printing on Bambu Lab 3D printers (P2S default + X1/P1/A1/H2 fleet).
+description: >-
+  Orchestrate end-to-end 3D product design in parametric CAD or Blender,
+  10-point printability and 6-panel visual QA, Bambu Studio slicing, 3D G-code
+  layer preview (EN/DE), and human-gated printing on Bambu Lab 3D printers.
+  Use when the user asks to create, model, customize, preview, or 3D-print an
+  object from natural language or existing CAD/mesh files.
+license: MIT
+compatibility: Python 3.10+ on Linux or macOS; optional Bambu Studio / OrcaSlicer, OpenSCAD, FreeCAD, Blender
 ---
 
 # Bambu Lab Design-to-Print Orchestrator (`bambu-design-to-print`)
 
-Use this skill whenever the user describes an object, bracket, enclosure, replacement part, or artistic model in natural language (German or English) and wants to design, slice, preview, and 3D-print it on a **Bambu Lab** printer (defaulting to **`Bambu Lab P2S`**, `0.4 mm` nozzle, `256 × 256 × 256 mm` build volume, `Bambu PLA Basic`).
+Use this skill whenever the user describes an object, bracket, enclosure, replacement part, or artistic model in natural language (German or English) and wants to design, slice, preview, and 3D-print it on a **Bambu Lab** printer (defaulting to **`Bambu Lab P2S`**, `0.4 mm` nozzle, `256 × 256 × 256 mm` build volume, `Bambu PLA Basic`). Follow the 3-stage human approval specification in [`references/approval-gates.md`](./references/approval-gates.md).
 
 ## Step-by-Step Autonomous Workflow
 
