@@ -17,7 +17,7 @@
 2. [60-Second Installation & Wi-Fi Setup (Linux & macOS)](#2-60-second-installation--wi-fi-setup-linux--macos)
 3. [End-to-End Workflow: CAD → QA → Slicer (with Supports) → Printer](#3-end-to-end-workflow-cad--qa--slicer-with-supports--printer)
 4. [12 Copy-Paste Example Prompts](#4-12-copy-paste-example-prompts)
-5. [Supported Bambu Lab Fleet (9 Models) & 8 Slicer Archetypes](#5-supported-bambu-lab-fleet-9-models--8-slicer-archetypes)
+5. [Supported Bambu Lab Fleet, Limitations & 8 Slicer Archetypes](#5-supported-bambu-lab-fleet-limitations--8-slicer-archetypes)
 6. [Transport Modes, `${PLUGIN_DATA}` Layout & All 14 MCP Tools](#6-transport-modes-plugin_data-layout--all-14-mcp-tools)
 7. [Troubleshooting, Clean Uninstall & License](#7-troubleshooting-clean-uninstall--license)
 
@@ -219,23 +219,29 @@ gedruckt P007 ok 41g 1h50
 
 ---
 
-## 5. Supported Bambu Lab Fleet (9 Models) & 8 Slicer Archetypes
+## 5. Supported Bambu Lab Fleet, Limitations & 8 Slicer Archetypes
 
-### Printer Fleet Matrix
+### Printer Fleet Matrix (10 Registered Models)
 
 | Printer Model | `model_id` | Build Volume (`X × Y × Z mm`) | Nozzles (`mm`) | Default Plate | Dispatch & Wi-Fi Camera |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`Bambu Lab P2S`** *(Default)* | `N7` | `256 × 256 × 256` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `ftp:///cache/` + `ams_mapping2`, RTSPS `:322` |
-| `Bambu Lab X1 Carbon` (`X1C`) | `BL-P001` | `256 × 256 × 256` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `file:///sdcard/cache/` + `ams_mapping`, RTSPS `:322` |
+| **`Bambu Lab P2S`** *(Default, live hardware-verified)* | `N7` | `256 × 256 × 256` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `ftp:///cache/` + `ams_mapping2`, RTSPS `:322` |
+| `Bambu Lab X1 Carbon` (`X1C`) / `X1` | `BL-P001` / `BL-P002` | `256 × 256 × 256` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `file:///sdcard/cache/` + `ams_mapping`, RTSPS `:322` |
 | `Bambu Lab X1E` | `C13` | `256 × 256 × 256` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `file:///sdcard/cache/` + `ams_mapping`, RTSPS `:322` |
 | `Bambu Lab P1S` | `C12` | `256 × 256 × 256` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `file:///sdcard/cache/` + `ams_mapping`, TLS `:6000` |
 | `Bambu Lab P1P` | `C11` | `256 × 256 × 256` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `file:///sdcard/cache/` + `ams_mapping`, TLS `:6000` |
 | `Bambu Lab A1` | `N2S` | `256 × 256 × 256` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `file:///sdcard/cache/` + `ams_mapping`, TLS `:6000` |
 | `Bambu Lab A1 Mini` | `N1` | `180 × 180 × 180` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `file:///sdcard/cache/` + `ams_mapping`, TLS `:6000` |
 | `Bambu Lab H2S` | `O1S` | `340 × 320 × 340` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `ftp:///cache/` + `ams_mapping2`, RTSPS `:322` |
-| `Bambu Lab H2D` | `O1D` | `350 × 320 × 325` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `ftp:///cache/` + `ams_mapping2`, RTSPS `:322` |
+| `Bambu Lab H2D` / `H2D Pro` | `O1D` | `350 × 320 × 325` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `ftp:///cache/` + `ams_mapping2`, RTSPS `:322` |
 
-*(Supports **AMS / AMS 2 Pro / AMS Lite** slots `0..15` and **external spool** `vt_tray = 254`.)*
+*(Supports **AMS / AMS 2 Pro / AMS Lite** slots `0..15` and **external spool** `vt_tray = 254`. Live physical hardware validation in `v1.0.0` was performed on `Bambu Lab P2S`; peer models are verified against the loopback FTPS/MQTT/camera protocol harness.)*
+
+### Current Limitations & Requirements (`v1.0.0`)
+
+- **Newer 2026 Multi-Nozzle / Toolchanger Models (`X2D`, `H2C`, `H3C`, `P3C`):** Not yet registered in `fleet_registry.py` for direct `lan_direct` chat printing (in particular, `X2D` no longer uses classic FTPS upload and relies on Bambu's networking plugin). Dual-nozzle `H2D` (`O1D`) mixed left/right nozzle diameters are also not yet specialized. For all of these printers, **CAD / Blender → 10-point QA → *"Open directly in Bambu Studio"* (`offline_3mf`)** works out of the box.
+- **Firmware & Storage Requirements for `lan_direct`:** All 10 supported fleet models require **LAN Only Mode + Developer Mode** enabled on the touchscreen (plus a **MicroSD card** on `X1`/`P1`/`A1` or a **FAT32 USB flash drive** on `P2S`/`H2`). Without Developer Mode / in Cloud Mode, *"Open the finished sliced file directly in Bambu Studio"* (`offline_3mf` / `bambu-connect://`) works on every printer.
+- **Operating Systems:** `v1.0.0` supports **Linux and macOS** (no Windows installer yet).
 
 ### 8 Slicer Archetypes (`part_intent`)
 

@@ -6,8 +6,8 @@
 `bambu-lab` (`v1.0.0`) is a lean, standalone native **Antigravity Plugin** (App, CLI & IDE on Linux & macOS) that turns natural-language ideas in chat into precision 3D CAD or Blender models (`build123d`, `CadQuery`, `OpenSCAD`, `FreeCAD`, `Blender`), runs 10-point geometric & 6-panel visual QA, slices automatically with supports/brim/infill into forensically verified `.gcode.3mf` plates (`slice_sha256`), previews interactive 3D G-code toolpaths (`EN / DE`) and live Wi-Fi camera snapshots in chat, and dispatches prints directly to **Bambu Lab 3D printers** (`lan_direct` over home Wi-Fi, `offline_3mf` for Bambu Studio, `local_bridge` for remote sessions, `cloud_readonly`).
 
 - **Full User Manual & 12 Copy-Paste Example Prompts:** **[`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)** ([Deutsch](docs/USER_GUIDE.de.md))
-- **Release History & Versioning:** **[`CHANGELOG.md`](CHANGELOG.md)** ([Deutsch](CHANGELOG.de.md)) · **[`VERSION`](VERSION)**
-- **Security, Privacy & Contributing:** **[`SECURITY.md`](SECURITY.md)** ([Deutsch](SECURITY.de.md)) · **[`PRIVACY.md`](PRIVACY.md)** ([Deutsch](PRIVACY.de.md)) · **[`CONTRIBUTING.md`](CONTRIBUTING.md)** ([Deutsch](CONTRIBUTING.de.md))
+- **Release History & Versioning:** **[`CHANGELOG.md`](CHANGELOG.md)** ([Deutsch](docs/de/CHANGELOG.md)) · **[`VERSION`](VERSION)**
+- **Security, Privacy & Contributing:** **[`SECURITY.md`](SECURITY.md)** ([Deutsch](docs/de/SECURITY.md)) · **[`PRIVACY.md`](PRIVACY.md)** ([Deutsch](docs/de/PRIVACY.md)) · **[`CONTRIBUTING.md`](CONTRIBUTING.md)** ([Deutsch](docs/de/CONTRIBUTING.md))
 
 ---
 
@@ -50,26 +50,41 @@
 
 ---
 
+## Compatibility & Limitations (v1.0.0)
+
+`v1.0.0` registers **10 Bambu Lab models** (`P2S` live hardware-verified; `X1C`, `X1`, `X1E`, `P1S`, `P1P`, `A1`, `A1 Mini`, `H2S`, and `H2D` / `H2D Pro` verified against the loopback protocol harness). Full fleet matrix in **[`docs/USER_GUIDE.md` §5](docs/USER_GUIDE.md#5-supported-bambu-lab-fleet-limitations--8-slicer-archetypes)**:
+
+- **Newer 2026 Multi-Nozzle / Toolchanger Models (`X2D`, `H2C`, `H3C`, `P3C`):** Not yet registered in `fleet_registry.py` for direct `lan_direct` printing (`X2D` no longer uses classic FTPS upload and relies on Bambu's networking plugin); CAD / Blender → 10-point QA → *"Open directly in Bambu Studio"* (`offline_3mf`) works for any printer. Mixed left/right nozzle diameters on dual-nozzle `H2D` are not yet specialized.
+- **Firmware & Storage for `lan_direct`:** All 10 supported models require **LAN Only Mode + Developer Mode** on the touchscreen (plus a **MicroSD card** on `X1`/`P1`/`A1` or a **FAT32 USB flash drive** on `P2S`/`H2`). Without Developer Mode, *"Open the finished sliced file directly in Bambu Studio"* (`offline_3mf`) works on every printer.
+- **Operating Systems:** `v1.0.0` supports **Linux and macOS** (no Windows installer yet).
+
+---
+
 ## Repository Layout
 
 ```text
 .
 ├── VERSION                              # Canonical Semantic Version (1.0.0)
+├── README.md / README.de.md             # Project overview (English / Deutsch)
+├── CHANGELOG.md                         # Release history (English)
+├── CONTRIBUTING.md                      # Developer & release guide (English)
+├── SECURITY.md                          # Hardware & credential security policy (English)
+├── PRIVACY.md                           # Local-first zero-telemetry privacy policy (English)
+├── LICENSE / THIRD_PARTY_NOTICES.md     # MIT License (Stefan Rohringer) & SPDX notices
+├── pyproject.toml                       # Workspace metadata (v1.0.0, MIT) & pytest configuration
+├── .agents/plugins.json                 # Workspace auto-discovery manifest
 ├── docs/
 │   ├── USER_GUIDE.md                    # Complete English user manual & 12 prompts
-│   └── USER_GUIDE.de.md                 # Complete German user manual & 12 prompts
+│   ├── USER_GUIDE.de.md                 # Complete German user manual & 12 prompts
+│   └── de/                              # German companion docs (CHANGELOG, CONTRIBUTING, SECURITY, PRIVACY)
+├── examples/
+│   └── druckdateien/                    # Clean-room sample .gcode.3mf & .stl export bundle
 ├── scripts/
 │   └── validate_plugin.py               # Strict offline Antigravity v1 schema validator
-├── CHANGELOG.md / CHANGELOG.de.md       # Release history (English / Deutsch)
-├── CONTRIBUTING.md / CONTRIBUTING.de.md # Developer & release guide (English / Deutsch)
-├── SECURITY.md / SECURITY.de.md         # Hardware & credential security policy (English / Deutsch)
-├── PRIVACY.md / PRIVACY.de.md           # Local-first zero-telemetry privacy policy (EN / DE)
-├── LICENSE / THIRD_PARTY_NOTICES.md     # MIT License (Stefan Rohringer) & SPDX notices
-├── .agents/plugins.json                 # Workspace auto-discovery manifest
 ├── plugins/
 │   └── bambu-lab/                       # Lean redistributable plugin (${PLUGIN_ROOT})
 │       ├── plugin.json                  # Strict Antigravity v1 manifest (MIT, v1.0.0)
-│       ├── README.md                    # Concise Marketplace Overview Card (~3.6 KB)
+│       ├── README.md                    # Concise Marketplace Overview Card (~4.0 KB)
 │       ├── LICENSE                      # MIT License (Stefan Rohringer)
 │       ├── mcp_config.json              # Zero-bytecode MCP stdio launcher (bambu-lab_bambu)
 │       ├── hooks.json                   # Relative-path PreToolUse hardware safety hook
@@ -78,7 +93,6 @@
 │       ├── rules/AGENTS.md              # Slim (~2.7 KB) core safety & credential rules
 │       ├── scripts/                     # MCP server, PreToolUse hook, installer & bambu_runtime/
 │       └── skills/                      # 3 on-demand skills (design-to-print, dfm-slicing, connect)
-├── pyproject.toml                       # Workspace metadata (v1.0.0, MIT) & pytest configuration
 └── tests/                               # Unit, integration & 4-tier 204-test E2E suite
 ```
 
@@ -106,5 +120,5 @@ PYTHONDONTWRITEBYTECODE=1 python3 -B tests/e2e/run_e2e.py
 
 - **License:** Open Source under the **[MIT License](LICENSE)** — **Copyright (c) 2026 Stefan Rohringer** (see also [`plugins/bambu-lab/LICENSE`](plugins/bambu-lab/LICENSE)).
 - **Third-Party & Bambu Studio AGPL-3.0 Process Boundary:** [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
-- **Hardware Security & Zero-Telemetry Privacy Policy (EN / DE):** [`SECURITY.md`](SECURITY.md) · [`PRIVACY.md`](PRIVACY.md).
+- **Hardware Security & Zero-Telemetry Privacy Policy (EN / DE):** [`SECURITY.md`](SECURITY.md) ([DE](docs/de/SECURITY.md)) · [`PRIVACY.md`](PRIVACY.md) ([DE](docs/de/PRIVACY.md)).
 - **Trademark Notice:** *Bambu Lab*, *Bambu Studio*, *Bambu Handy*, *Bambu Connect*, *AMS*, and printer model designations (*P2S*, *X1C*, *P1S*, *A1*, *H2D*, etc.) are trademarks of **Shenzhen Tuozhu Technology Co., Ltd. (Bambu Lab)**. *3D Print Studio for Bambu Lab* is an independent open-source project and is not affiliated with, sponsored by, or endorsed by Bambu Lab.

@@ -1,7 +1,7 @@
 # Datenschutzerklärung (Privacy Policy) — 3D Print Studio for Bambu Lab (`bambu-lab`)
 
-**Sprache:** **[🇬🇧 English](PRIVACY.md)** | **🇩🇪 Deutsch**  
-**Stand:** 29. Dezember 2026 · **Autor:** Stefan Rohringer · **Lizenz:** [MIT](LICENSE)
+**Sprache:** **[🇬🇧 English](../../PRIVACY.md)** | **🇩🇪 Deutsch**  
+**Stand:** 29. Dezember 2026 · **Autor:** Stefan Rohringer · **Lizenz:** [MIT](../../LICENSE)
 
 `bambu-lab` ist ein quelloffenes **Local-First**-Hardware-Plugin für Google Antigravity. Der Plugin-Autor betreibt **keine eigenen Server, erhebt keinerlei Telemetrie- oder Analysedaten und erhält zu keinem Zeitpunkt Zugriff auf Nutzerdaten**.
 

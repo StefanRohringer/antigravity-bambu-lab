@@ -1,6 +1,6 @@
 # Security & Hardware Safety Policy
 
-**Language:** **🇬🇧 English** | **[🇩🇪 Deutsch](SECURITY.de.md)**
+**Language:** **🇬🇧 English** | **[🇩🇪 Deutsch](docs/de/SECURITY.md)**
 
 | Version | Supported |
 | :--- | :--- |

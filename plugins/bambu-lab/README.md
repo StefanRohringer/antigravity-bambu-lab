@@ -25,3 +25,9 @@ bash plugins/bambu-lab/scripts/install_global.sh --bootstrap --verify
 - **MCP Server (`bambu-lab_bambu`)**: 14 tools + 2 SEP-1865 UI views (`ui://bambu-lab/studio-viewer`, `ui://bambu-lab/safety-card`)
 - **Agent**: `bambu-print-engineer` (`agy --agent bambu-print-engineer`)
 - **Full Documentation & 12 Example Prompts (EN / DE)**: [`docs/USER_GUIDE.md`](https://github.com/StefanRohringer/antigravity-bambu-lab/blob/main/docs/USER_GUIDE.md) · [`docs/USER_GUIDE.de.md`](https://github.com/StefanRohringer/antigravity-bambu-lab/blob/main/docs/USER_GUIDE.de.md) · [Third-Party Notices](https://github.com/StefanRohringer/antigravity-bambu-lab/blob/main/THIRD_PARTY_NOTICES.md) · **License**: [MIT](./LICENSE) *(Independent open-source plugin; not affiliated with or endorsed by Bambu Lab.)*
+
+## Compatibility & v1.0.0 Scope
+
+- **10 Models:** `P2S` live hardware-verified; `X1C`, `X1`, `X1E`, `P1S`, `P1P`, `A1`, `A1 Mini`, `H2S`, and `H2D` / `H2D Pro` verified on loopback harness.
+- **Newer 2026 Models (`X2D`, `H2C`, `H3C`, `P3C`):** Not yet in `lan_direct`; use CAD/QA + *"Open in Bambu Studio"*.
+- **Requirements:** `lan_direct` needs **LAN Only + Developer Mode** + MicroSD (`X1`/`P1`/`A1`) or FAT32 USB (`P2S`/`H2`). **Linux & macOS** only (no Windows installer yet).

@@ -6,8 +6,8 @@
 Dieses Repository entwickelt, paketiert und testet **`bambu-lab`** (`v1.0.0`) — ein schlankes, eigenständiges natives **Antigravity-Plugin** (App, CLI & IDE unter Linux & macOS), das Text-Ideen im Chat durchgängig von CAD/Blender (`build123d`, `CadQuery`, `OpenSCAD`, `FreeCAD`, `Blender`) über 10-Punkte-Geometrie- & 6-Panel-QA, automatisches Slicing inkl. Stützen (`.gcode.3mf` + `slice_sha256`), interaktive 3D-G-Code-Schichtvorschau (`EN / DE`) & Live-WLAN-Kamera bis zum Direktdruck auf **Bambu Lab 3D-Druckern** führt (`lan_direct` über Heim-WLAN, `offline_3mf` für Bambu Studio, `local_bridge` für Remote-Chats, `cloud_readonly`).
 
 - **Vollständiges Benutzerhandbuch (12 kopierfertige Beispiel-Prompts):** **[`docs/USER_GUIDE.de.md`](docs/USER_GUIDE.de.md)** ([English](docs/USER_GUIDE.md))
-- **Versionshistorie & Changelog:** **[`CHANGELOG.de.md`](CHANGELOG.de.md)** ([English](CHANGELOG.md)) · **[`VERSION`](VERSION)**
-- **Sicherheit, Datenschutz & Entwicklung:** **[`SECURITY.de.md`](SECURITY.de.md)** ([English](SECURITY.md)) · **[`PRIVACY.de.md`](PRIVACY.de.md)** ([English](PRIVACY.md)) · **[`CONTRIBUTING.de.md`](CONTRIBUTING.de.md)** ([English](CONTRIBUTING.md))
+- **Versionshistorie & Changelog:** **[`docs/de/CHANGELOG.md`](docs/de/CHANGELOG.md)** ([English](CHANGELOG.md)) · **[`VERSION`](VERSION)**
+- **Sicherheit, Datenschutz & Entwicklung:** **[`docs/de/SECURITY.md`](docs/de/SECURITY.md)** ([English](SECURITY.md)) · **[`docs/de/PRIVACY.md`](docs/de/PRIVACY.md)** ([English](PRIVACY.md)) · **[`docs/de/CONTRIBUTING.md`](docs/de/CONTRIBUTING.md)** ([English](CONTRIBUTING.md))
 
 ---
 
@@ -50,26 +50,41 @@ Dieses Repository entwickelt, paketiert und testet **`bambu-lab`** (`v1.0.0`) �
 
 ---
 
+## Kompatibilität & Grenzen (v1.0.0)
+
+`v1.0.0` unterstützt **10 Bambu Lab Modelle** (`P2S` live auf echter Hardware verifiziert; `X1C`, `X1`, `X1E`, `P1S`, `P1P`, `A1`, `A1 Mini`, `H2S` und `H2D` / `H2D Pro` gegen den Loopback-Protokoll-Harness geprüft). Vollständige Übersicht in **[`docs/USER_GUIDE.de.md` §5](docs/USER_GUIDE.de.md#5-unterstützte-bambu-lab-flotte-grenzen--8-slicer-archetypen)**:
+
+- **Ganz neue 2026er Multi-Nozzle-/Toolchanger-Modelle (`X2D`, `H2C`, `H3C`, `P3C`):** Aktuell noch nicht in `fleet_registry.py` für direkten `lan_direct`-Druck eingetragen (insbesondere nutzt der `X2D` kein klassisches FTPS mehr, sondern Bambus eigenes Netzwerk-Plugin). CAD / Blender → 10-Punkte-QA → *„Direkt in Bambu Studio öffnen“* (`offline_3mf`) funktioniert aber für jeden Drucker. Gemischte Düsendurchmesser links/rechts beim Dual-Nozzle-`H2D` sind noch nicht spezialisiert.
+- **Firmware- & Speicher-Voraussetzungen für `lan_direct`:** Alle 10 unterstützten Modelle benötigen aktivierten **Nur-LAN-Modus + Entwicklermodus** (plus **MicroSD** bei `X1`/`P1`/`A1` bzw. **FAT32-USB-Stick** bei `P2S`/`H2`). Ohne Entwicklermodus funktioniert bei jedem Drucker jederzeit *„Öffne die fertige Datei direkt in Bambu Studio“* (`offline_3mf`).
+- **Betriebssystem:** `v1.0.0` unterstützt **Linux und macOS** (noch kein Windows-Installer).
+
+---
+
 ## Repository-Struktur
 
 ```text
 .
 ├── VERSION                              # Kanonische SemVer-Versionsnummer (1.0.0)
+├── README.md / README.de.md             # Projekt-Übersicht (English / Deutsch)
+├── CHANGELOG.md                         # Release-Historie (English)
+├── CONTRIBUTING.md                      # Entwicklungs- & Release-Leitfaden (English)
+├── SECURITY.md                          # Hardware- & Credential-Sicherheitsrichtlinie (English)
+├── PRIVACY.md                           # Local-First-Datenschutzerklärung ohne Telemetrie (English)
+├── LICENSE / THIRD_PARTY_NOTICES.md     # MIT-Lizenz (Stefan Rohringer) & SPDX-Hinweise
+├── pyproject.toml                       # Projekt-Metadaten (v1.0.0, MIT) & pytest-Konfiguration
+├── .agents/plugins.json                 # Workspace-Auto-Erkennung
 ├── docs/
 │   ├── USER_GUIDE.md                    # Komplett-Handbuch auf Englisch (12 Prompts)
-│   └── USER_GUIDE.de.md                 # Komplett-Handbuch auf Deutsch (12 Prompts)
+│   ├── USER_GUIDE.de.md                 # Komplett-Handbuch auf Deutsch (12 Prompts)
+│   └── de/                              # Deutsche Begleitdokumente (CHANGELOG, CONTRIBUTING, SECURITY, PRIVACY)
+├── examples/
+│   └── druckdateien/                    # Clean-Room-Beispiel-Export (.gcode.3mf & .stl)
 ├── scripts/
 │   └── validate_plugin.py               # Strikter Offline-Plugin-Validator (Repo-Tool)
-├── CHANGELOG.md / CHANGELOG.de.md       # Release-Historie (English / Deutsch)
-├── CONTRIBUTING.md / CONTRIBUTING.de.md # Entwicklungs- & Release-Leitfaden (EN / DE)
-├── SECURITY.md / SECURITY.de.md         # Hardware- & Credential-Sicherheitsrichtlinie (EN / DE)
-├── PRIVACY.md / PRIVACY.de.md           # Local-First-Datenschutzerklärung ohne Telemetrie (EN / DE)
-├── LICENSE / THIRD_PARTY_NOTICES.md     # MIT-Lizenz (Stefan Rohringer) & SPDX-Hinweise
-├── .agents/plugins.json                 # Workspace-Auto-Erkennung
 ├── plugins/
 │   └── bambu-lab/                       # Schlankes Plugin-Paket (${PLUGIN_ROOT})
 │       ├── plugin.json                  # Striktes Antigravity-v1-Manifest (MIT, v1.0.0)
-│       ├── README.md                    # Kompakte App-Overview-Karte (~3,6 KB)
+│       ├── README.md                    # Kompakte App-Overview-Karte (~4,0 KB)
 │       ├── LICENSE                      # MIT-Lizenz (Stefan Rohringer)
 │       ├── mcp_config.json              # Zero-Bytecode MCP stdio-Launcher (bambu-lab_bambu)
 │       ├── hooks.json                   # Relativer Root-PreToolUse-Hardware-Safety-Hook
@@ -78,7 +93,6 @@ Dieses Repository entwickelt, paketiert und testet **`bambu-lab`** (`v1.0.0`) �
 │       ├── rules/AGENTS.md              # Schlanke (~2,7 KB) Sicherheits- & Credential-Regeln
 │       ├── scripts/                     # MCP-Server, Safety-Hook, Installer & bambu_runtime/
 │       └── skills/                      # 3 On-Demand-Skills (design-to-print, dfm-slicing, connect)
-├── pyproject.toml                       # Projekt-Metadaten (v1.0.0, MIT) & pytest-Konfiguration
 └── tests/                               # Unit-, Integrations- & 204-Tests-E2E-Suite
 ```
 
@@ -106,5 +120,5 @@ PYTHONDONTWRITEBYTECODE=1 python3 -B tests/e2e/run_e2e.py
 
 - **Lizenz:** Open Source unter der **[MIT License](LICENSE)** — **Copyright (c) 2026 Stefan Rohringer** (siehe auch [`plugins/bambu-lab/LICENSE`](plugins/bambu-lab/LICENSE)).
 - **Drittanbieter- & Bambu-Studio-Lizenzabgrenzung (`AGPL-3.0`-Prozessgrenze):** [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
-- **Hardware-Sicherheit & Zero-Telemetry-Datenschutz (EN / DE):** [`SECURITY.de.md`](SECURITY.de.md) · [`PRIVACY.de.md`](PRIVACY.de.md).
+- **Hardware-Sicherheit & Zero-Telemetry-Datenschutz (EN / DE):** [`docs/de/SECURITY.md`](docs/de/SECURITY.md) ([EN](SECURITY.md)) · [`docs/de/PRIVACY.md`](docs/de/PRIVACY.md) ([EN](PRIVACY.md)).
 - **Markenhinweis (§ 23 MarkenG):** *Bambu Lab*, *Bambu Studio*, *Bambu Handy*, *Bambu Connect*, *AMS* sowie die Druckermodellbezeichnungen (*P2S*, *X1C*, *P1S*, *A1*, *H2D* usw.) sind Marken der **Shenzhen Tuozhu Technology Co., Ltd. (Bambu Lab)**. *3D Print Studio for Bambu Lab* ist ein unabhängiges Open-Source-Projekt und steht in keiner geschäftlichen Verbindung zu Bambu Lab.

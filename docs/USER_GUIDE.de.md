@@ -17,7 +17,7 @@
 2. [Installation & WLAN-Einrichtung in 60 Sekunden (Linux & macOS)](#2-installation--wlan-einrichtung-in-60-sekunden-linux--macos)
 3. [So funktioniert der Workflow: CAD → QA → Slicer (inkl. Stützen) → Drucker](#3-so-funktioniert-der-workflow-cad--qa--slicer-inkl-stützen--drucker)
 4. [12 kopierfertige Beispiel-Prompts für den Chat](#4-12-kopierfertige-beispiel-prompts-für-den-chat)
-5. [Unterstützte Bambu Lab Flotte (9 Modelle) & 8 Slicer-Archetypen](#5-unterstützte-bambu-lab-flotte-9-modelle--8-slicer-archetypen)
+5. [Unterstützte Bambu Lab Flotte, Grenzen & 8 Slicer-Archetypen](#5-unterstützte-bambu-lab-flotte-grenzen--8-slicer-archetypen)
 6. [Verbindungsmodi, `${PLUGIN_DATA}`-Struktur & 14 MCP-Tools](#6-verbindungsmodi-plugin_data-struktur--14-mcp-tools)
 7. [Fehlerbehebung, Saubere Deinstallation & Lizenz](#7-fehlerbehebung-saubere-deinstallation--lizenz)
 
@@ -205,19 +205,29 @@ gedruckt P007 ok 41g 1h50
 
 ---
 
-## 5. Unterstützte Bambu Lab Flotte (9 Modelle) & 8 Slicer-Archetypen
+## 5. Unterstützte Bambu Lab Flotte, Grenzen & 8 Slicer-Archetypen
+
+### Druckerflotten-Matrix (10 registrierte Modelle)
 
 | Druckermodell | `model_id` | Bauraum (`X × Y × Z mm`) | Düsen (`mm`) | Standard-Platte | Protokoll & WLAN-Kamera |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`Bambu Lab P2S`** *(Standard)* | `N7` | `256 × 256 × 256` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `ftp:///cache/` + `ams_mapping2`, RTSPS `:322` |
-| `Bambu Lab X1 Carbon` (`X1C`) | `BL-P001` | `256 × 256 × 256` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `file:///sdcard/cache/` + `ams_mapping`, RTSPS `:322` |
+| **`Bambu Lab P2S`** *(Standard, live getestet)* | `N7` | `256 × 256 × 256` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `ftp:///cache/` + `ams_mapping2`, RTSPS `:322` |
+| `Bambu Lab X1 Carbon` (`X1C`) / `X1` | `BL-P001` / `BL-P002` | `256 × 256 × 256` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `file:///sdcard/cache/` + `ams_mapping`, RTSPS `:322` |
 | `Bambu Lab X1E` | `C13` | `256 × 256 × 256` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `file:///sdcard/cache/` + `ams_mapping`, RTSPS `:322` |
 | `Bambu Lab P1S` | `C12` | `256 × 256 × 256` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `file:///sdcard/cache/` + `ams_mapping`, TLS `:6000` |
 | `Bambu Lab P1P` | `C11` | `256 × 256 × 256` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `file:///sdcard/cache/` + `ams_mapping`, TLS `:6000` |
 | `Bambu Lab A1` | `N2S` | `256 × 256 × 256` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `file:///sdcard/cache/` + `ams_mapping`, TLS `:6000` |
 | `Bambu Lab A1 Mini` | `N1` | `180 × 180 × 180` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `file:///sdcard/cache/` + `ams_mapping`, TLS `:6000` |
 | `Bambu Lab H2S` | `O1S` | `340 × 320 × 340` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `ftp:///cache/` + `ams_mapping2`, RTSPS `:322` |
-| `Bambu Lab H2D` | `O1D` | `350 × 320 × 325` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `ftp:///cache/` + `ams_mapping2`, RTSPS `:322` |
+| `Bambu Lab H2D` / `H2D Pro` | `O1D` | `350 × 320 × 325` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `ftp:///cache/` + `ams_mapping2`, RTSPS `:322` |
+
+*(Unterstützt **AMS / AMS 2 Pro / AMS Lite** Slots `0..15` sowie **externe Spule** `vt_tray = 254`. Die Live-Hardware-Prüfung in `v1.0.0` erfolgte am `Bambu Lab P2S`; die übrigen Modelle sind gegen das Loopback-FTPS/MQTT/Kamera-Protokolltestsystem geprüft.)*
+
+### Aktuelle Grenzen & Voraussetzungen (`v1.0.0`)
+
+- **Ganz neue 2026er Multi-Nozzle-/Toolchanger-Modelle (`X2D`, `H2C`, `H3C`, `P3C`):** Aktuell noch nicht in `fleet_registry.py` für den direkten `lan_direct`-Druck eingetragen (insbesondere nutzt der `X2D` für den Direktdruck kein klassisches FTPS mehr, sondern Bambus eigenes Netzwerk-Plugin). Gemischte linke/rechte Düsendurchmesser beim `H2D` (`O1D`) sind ebenfalls noch nicht spezialisiert. Für alle diese Drucker funktioniert natürlich weiterhin **CAD / Blender → 10-Punkte-QA → *„Direkt in Bambu Studio öffnen“* (`offline_3mf`)**.
+- **Firmware- & Speichervoraussetzung für `lan_direct`:** Alle 10 unterstützten Modelle benötigen für den direkten WLAN-Druck aus dem Chat den aktivierten **Nur-LAN-Modus + Entwicklermodus** (plus **MicroSD-Karte** bei `X1`/`P1`/`A1` bzw. **FAT32-USB-Stick** bei `P2S`/`H2`). Ohne Entwicklermodus bzw. im Cloud-Modus funktioniert bei jedem Drucker jederzeit der Weg ***„Öffne die fertige Datei direkt in Bambu Studio“*** (`offline_3mf` / `bambu-connect://`).
+- **Betriebssystem:** Aktuell unterstützt `v1.0.0` **Linux und macOS** (noch kein Windows-Installer).
 
 ### 8 Slicer-Archetypen (`part_intent`)
 

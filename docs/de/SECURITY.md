@@ -1,6 +1,6 @@
 # Sicherheits- & Hardware-Safety-Richtlinie (Security Policy)
 
-**Sprache:** **[🇬🇧 English](SECURITY.md)** | **🇩🇪 Deutsch**
+**Sprache:** **[🇬🇧 English](../../SECURITY.md)** | **🇩🇪 Deutsch**
 
 | Version | Unterstützt |
 | :--- | :--- |
