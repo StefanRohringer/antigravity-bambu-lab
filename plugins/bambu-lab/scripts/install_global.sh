@@ -15,6 +15,7 @@ Options:
                       Provision ${PLUGIN_DATA}/venv immediately with runtime CAD/mesh/slicer packages
   --verify            Run offline post-install manifest, safety-hook, MCP, bridge, and bytecode checks
   --dry-run           Validate paths and print planned actions without modifying the filesystem
+  -V, --version       Print plugin version and exit
   -h, --help          Show this help message
 EOF
 }
@@ -221,6 +222,17 @@ while [[ $# -gt 0 ]]; do
     --dry-run)
       DRY_RUN=1
       shift
+      ;;
+    -V|--version)
+      _sdir="$(resolve_script_source_dir)"
+      _psrc="$(cd -P "${_sdir}/.." && pwd -P)"
+      _pver="1.0.0"
+      if [[ -f "${_psrc}/VERSION" ]]; then
+        IFS= read -r _pver < "${_psrc}/VERSION" || true
+        _pver="${_pver//[[:space:]]/}"
+      fi
+      printf 'bambu-lab %s\n' "${_pver:-1.0.0}"
+      exit 0
       ;;
     -h|--help)
       usage
@@ -554,12 +566,20 @@ if not cli_doc.get("ok"):
 if require_ready and not cli_doc.get("result", {}).get("ready"):
     raise SystemExit(f"Verification failed: expected ready==True after --bootstrap-venv: {cli_doc!r}")
 
-# 3. Verify MCP JSON-RPC 2.0 stdio initialize + tools/list (14 canonical tools, version 0.1.0)
+# 3. Verify MCP JSON-RPC 2.0 stdio initialize + tools/list (14 canonical tools, matching plugin.json SemVer)
+expected_ver = json.loads((target / "plugin.json").read_text(encoding="utf-8")).get("version", "")
+if not expected_ver:
+    raise SystemExit("Verification failed: plugin.json missing version field")
+ver_file = target / "VERSION"
+if ver_file.is_file():
+    v_txt = ver_file.read_text(encoding="utf-8").strip()
+    if v_txt != expected_ver:
+        raise SystemExit(f"Verification failed: VERSION ({v_txt}) != plugin.json ({expected_ver})")
 stdio_cmd = [py_bin, "-B", str(mcp_script)]
 if data_canon:
     stdio_cmd.extend(["--data-dir", data_canon])
 rpc_in = "\n".join([
-    json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "verify", "version": "0.1.0"}}}),
+    json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "verify", "version": expected_ver}}}),
     json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}),
 ]) + "\n"
 stdio_proc = subprocess.run(stdio_cmd, input=rpc_in, capture_output=True, text=True, env=base_env, timeout=30, check=False)
@@ -568,8 +588,8 @@ if stdio_proc.returncode != 0:
 rpc_lines = [json.loads(ln) for ln in stdio_proc.stdout.splitlines() if ln.strip()]
 if len(rpc_lines) != 2:
     raise SystemExit(f"Verification failed: expected 2 JSON-RPC responses, got {len(rpc_lines)}")
-if rpc_lines[0].get("result", {}).get("serverInfo", {}).get("version") != "0.1.0":
-    raise SystemExit(f"Verification failed: unexpected serverInfo: {rpc_lines[0]!r}")
+if rpc_lines[0].get("result", {}).get("serverInfo", {}).get("version") != expected_ver:
+    raise SystemExit(f"Verification failed: unexpected serverInfo (expected {expected_ver}): {rpc_lines[0]!r}")
 if len(rpc_lines[1].get("result", {}).get("tools", [])) != 14:
     raise SystemExit("Verification failed: expected 14 MCP tools in tools/list")
 
@@ -589,4 +609,9 @@ if br_proc.returncode != 0:
   echo "Verified bambu-lab installation cleanly at: ${TARGET_CANON}"
 fi
 
-echo "Installed bambu-lab plugin cleanly to: ${TARGET_CANON}"
+INSTALLED_VER="1.0.0"
+if [[ -f "${PLUGIN_SRC}/VERSION" ]]; then
+  IFS= read -r INSTALLED_VER < "${PLUGIN_SRC}/VERSION" || true
+  INSTALLED_VER="${INSTALLED_VER//[[:space:]]/}"
+fi
+echo "Installed bambu-lab v${INSTALLED_VER:-1.0.0} plugin cleanly to: ${TARGET_CANON}"

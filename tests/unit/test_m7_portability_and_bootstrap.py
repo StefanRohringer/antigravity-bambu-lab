@@ -679,7 +679,9 @@ def test_m7_bare_stdlib_cold_start_and_same_session_live_mcp_stdio_venv_delegati
             return json.loads(line)
 
         init_resp = _rpc(1, "initialize", {"protocolVersion": "2025-03-26", "capabilities": {}})
-        assert init_resp["result"]["serverInfo"]["version"] == "0.1.0"
+        expected_manifest_ver = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))["version"]
+        assert expected_manifest_ver == "1.0.0"
+        assert init_resp["result"]["serverInfo"]["version"] == expected_manifest_ver
 
         tools_resp = _rpc(2, "tools/list")
         tools = tools_resp["result"]["tools"]

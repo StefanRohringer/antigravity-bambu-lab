@@ -1,106 +1,115 @@
 # Antigravity Bambu Lab 3D Print Studio (`bambu-lab`)
 
-Dieses Repository entwickelt, paketiert und testet **`bambu-lab`** (`v0.1.0`) — ein eigenständiges natives **Antigravity-Hardware-Plugin** (Linux & macOS), das Text-Ideen im Chat durchgängig von CAD/Blender (`build123d`, `CadQuery`, `OpenSCAD`, `FreeCAD`, `Blender`) über 10-Punkte-Geometrie- & 6-Panel-QA, automatisches Slicing inkl. Stützen (`.gcode.3mf` + `slice_sha256`), interaktive 3D-Druckplattenvorschau & Live-WLAN-Kamera bis zum Direktdruck auf **Bambu Lab 3D-Druckern** führt (`lan_direct` über Heim-WLAN, `offline_3mf` für Bambu Studio, `local_bridge` für Remote-Chats, `cloud_readonly`).
+**Version `1.0.0`** · **License: [MIT](LICENSE)** · **Author: Stefan Rohringer** · **Platform: Linux & macOS**  
+**Language:** **🇬🇧 English** | **[🇩🇪 Deutsch](README.de.md)**
 
-Das vollständige Benutzerhandbuch mit **allen 12 kopierfertigen Beispiel-Prompts**, Flottenmatrix (`P2S`, `X1C`, `X1E`, `P1S`, `P1P`, `A1`, `A1 Mini`, `H2S`, `H2D`), Slicer-Archetypen und Fehlerbehebung findest du in **[`plugins/bambu-lab/README.md`](plugins/bambu-lab/README.md)**.
+`bambu-lab` (`v1.0.0`) is a standalone native **Antigravity Desktop App Hardware Plugin** (Linux & macOS) that turns natural-language ideas in chat into precision 3D CAD or Blender models (`build123d`, `CadQuery`, `OpenSCAD`, `FreeCAD`, `Blender`), runs 10-point geometric & 6-panel visual QA, slices automatically with supports/brim/infill into forensically verified `.gcode.3mf` plates (`slice_sha256`), previews interactive 3D G-code toolpaths (`EN / DE`) and live Wi-Fi camera snapshots in chat, and dispatches prints directly to **Bambu Lab 3D printers** (`lan_direct` over home Wi-Fi, `offline_3mf` for Bambu Studio, `local_bridge` for remote sessions, `cloud_readonly`).
+
+- **Full Plugin User Manual (12 Copy-Paste Example Prompts):** **[`plugins/bambu-lab/README.md`](plugins/bambu-lab/README.md)** ([Deutsch](plugins/bambu-lab/README.de.md))
+- **Release History & Versioning:** **[`CHANGELOG.md`](CHANGELOG.md)** ([Deutsch](CHANGELOG.de.md)) · **[`VERSION`](VERSION)**
+- **Security & Contributing:** **[`SECURITY.md`](SECURITY.md)** ([Deutsch](SECURITY.de.md)) · **[`CONTRIBUTING.md`](CONTRIBUTING.md)** ([Deutsch](CONTRIBUTING.de.md))
 
 ---
 
-## Zwingende Menschliche Freigabe (Grafischer 3-Stufen-Workflow in der Antigravity App)
+## Mandatory 3-Stage Human-in-the-Loop Hardware Approval
 
 > [!CAUTION]
-> **Kein Druck und kein Aufheizen startet jemals ohne mehrstufige menschliche Freigabe:**
-> 1. **Freigabe 1 — Grafisches 3D-Design-Gate (VOR dem Slicen):** Nach dem Konstruieren per CAD oder Blender stoppt der Agent und zeigt dir den **interaktiven 3D-Viewer (`STAGE 1 · 3D DESIGN GATE`)** zum Drehen/Zoomen (inkl. `>45°`-Überhang-Anzeige & Stützen-Empfehlung) + 6-Ansichten-QA. Erst wenn du Form & Maße freigibst, wird geslict!
-> 2. **Freigabe 2 — Grafisches Slicer-, Stützen- & Safety-Cockpit (VOR dem Druck):** Nach dem Slicen stoppt der Agent erneut und zeigt sowohl den **3D-G-Code-Layer-Viewer (`STAGE 2 · SLICED PLATE` mit Bambu-Studio-Farben für Außen-/Innenwand, grüne Stützen, türkisen Brim, Infill & interaktivem `Layer`-Schieberegler)** als auch das **Safety-Cockpit (`STAGE 2 · SLICER & SAFETY GATE`)** mit **Stützen (`ON/OFF`), Brim (`ON/OFF`), Profil, Maßen, Filament/AMS-Slot, Temperaturen, Gewicht, Druckzeit, Platten-Thumbnail und Live-Kamerabild**. Du kannst jederzeit Änderungen an Stützen/Infill verlangen — erst nach deiner Freigabe geht es zum Druckstart.
-> 3. **Freigabe 3 — Unumgehbarer App-Dialog (`hooks.json` `PreToolUse` → `force_ask`):** [`pre_print_safety_hook.py`](plugins/bambu-lab/scripts/pre_print_safety_hook.py) prüft vor jedem `bambu_start_print` kryptografisch das `slice_sha256`-Zertifikat und die `.gcode.3mf` — manipuliert/ungeprüft wird hart blockiert (`deny`), gültig erzwingt selbst im Auto-/Turbo-Modus einen nicht cachebaren **Erlauben/Ablehnen**-Dialog in der Antigravity App (`force_ask`). Not-Stopp (`stop`, `pause`, `light_on`, `light_off`) läuft immer verzögerungsfrei (`allow`).
+> **No heating and no axis motion ever start without multi-stage human approval:**
+> 1. **Approval Gate 1 — Graphical 3D Design Gate (BEFORE Slicing):** After building a CAD or Blender part, the agent stops and embeds the **interactive 3D Build-Plate Viewer (`STAGE 1 · 3D DESIGN GATE`, switchable `EN / DE`)** with `>45°` overhang heatmap, supports/brim recommendations, and 6-panel QA sheet. Only after you approve shape & dimensions does slicing run.
+> 2. **Approval Gate 2 — Graphical Slicer, Supports & Safety Cockpit (BEFORE Printing):** After slicing, the agent stops again and presents both the **Bambu-Studio-colored 3D G-Code Layer Viewer (`STAGE 2 · SLICED PLATE` with orange walls, green supports, cyan brim, red infill & interactive `Layer 1..N` slider)** and the **Safety Cockpit (`STAGE 2 · SLICER & SAFETY GATE`, `EN / DE`)** displaying **Supports (`ON/OFF`), Brim (`ON/OFF`), Profile, Dimensions, Filament/AMS Slot, Temperatures, Weight, Print Time, Plate Thumbnail, and Live Wi-Fi Camera Snapshot**.
+> 3. **Approval Gate 3 — Uncacheable Native App Dialog (`hooks.json` `PreToolUse` → `force_ask`):** [`pre_print_safety_hook.py`](plugins/bambu-lab/scripts/pre_print_safety_hook.py) cryptographically verifies the `slice_sha256` receipt and on-disk `.gcode.3mf` before every `bambu_start_print` call — tampered/unverified files are hard-blocked (`deny`); valid receipts enforce an uncacheable **Allow / Deny** dialog in the Antigravity App (`force_ask`), even in Auto/Turbo mode. Emergency stops (`stop`, `pause`, `light_on`, `light_off`) execute immediately (`allow`).
 
 ---
 
-## 60-Sekunden-Schnellstart (Lokale Antigravity Desktop App — Linux & macOS)
+## 60-Second Quickstart (Local Antigravity Desktop App — Linux & macOS)
 
-1. **Plugin global installieren (`~/.gemini/config/plugins/bambu-lab`)**:
+1. **Install the plugin globally (`~/.gemini/config/plugins/bambu-lab`)**:
    ```bash
-   # Schnelle Installation (Python-Pakete werden beim ersten Chat-Aufruf automatisch ohne App-Neustart eingerichtet):
+   # Fast install (runtime Python packages auto-provision on first chat call with zero app restart):
    bash plugins/bambu-lab/scripts/install_global.sh --verify
 
-   # Oder sofort inklusive Python-3D/CAD-Umgebung (~/.local/share/antigravity-bambu-lab/venv):
+   # Or pre-install the isolated Python 3D/CAD environment immediately (~/.local/share/antigravity-bambu-lab/venv):
    bash plugins/bambu-lab/scripts/install_global.sh --bootstrap --verify
    ```
-2. **Plugin in der Antigravity App freigeben & Drucker per WLAN koppeln**:
-   - **Settings → General → Interface Layout → Software Engineering** → unter **Plugins → Installed** das Plugin **`bambu-lab`** prüfen/aktivieren.
-   - Für drahtlosen Direktdruck & Live-Kamera über dein Heim-WLAN am Drucker-Touchscreen aktivieren *(kein Netzwerkkabel nötig — läuft komplett über WLAN!)*:
-     - **Bambu Lab P2S / H2 / X1:** **Zahnrad (`Einstellungen`) → `Nur LAN` (`LAN Only`) → `Nur-LAN-Modus`: EIN** (+ **`Live-Ansicht`: EIN**) → darunter **`Entwicklermodus`: EIN**.
-     - **A1 / A1 Mini:** **`Einstellungen` → Seite 3 → `Nur-LAN-Modus`: EIN → `Entwicklermodus`: EIN** · **P1S / P1P:** **`Einstellungen` → `WLAN` → `Nur LAN-Modus`: EIN → `Entwicklermodus`: EIN**.
-   - Oder ohne Touchscreen-Umstellung im `offline_3mf`-Modus `.gcode.3mf` nach `druckdateien/` exportieren und lokal in **Bambu Studio** öffnen.
+2. **Enable in Antigravity App & pair your Bambu Lab printer over Wi-Fi**:
+   - Open **Settings → General → Interface Layout → Software Engineering** → under **Plugins → Installed**, verify **`bambu-lab`** (`v1.0.0`) is enabled.
+   - For direct wireless printing & live camera over home Wi-Fi *(no Ethernet cable needed — Bambu's "LAN Only" runs over Wi-Fi!)*:
+     - **Bambu Lab P2S / H2 / X1:** **Gear (`Settings`) → `LAN Only` → `LAN Only Mode`: ON** (+ **`LAN Mode Liveview`: ON**) → **`Developer Mode`: ON**.
+     - **A1 / A1 Mini:** **`Settings` → Page 3 → `LAN Only Mode`: ON → `Developer Mode`: ON** · **P1S / P1P:** **`Settings` → `WLAN` → `LAN Only Mode`: ON → `Developer Mode`: ON**.
+   - **Protected 8-Character LAN Access Code & Anytime Rotation:** Never type your Access Code in chat text — enter it in the masked `<credential-card kind="raw_secret" env-var="BAMBU_LAN_ACCESS_CODE">` prompt (`0600` Fernet-encrypted locally in `~/.local/share/antigravity-bambu-lab/secrets/`). You can regenerate the code on the Bambu touchscreen anytime; the plugin hot-rotates or resets via `rotate_access_code=True` without losing your IP or printer settings.
+   - Or keep `offline_3mf` mode (zero touchscreen changes) to export verified `.gcode.3mf` plates to `druckdateien/` for 1-click opening in **Bambu Studio**.
 
 ---
 
-## Schnellstart-Beispiel-Prompts (alle 12 in [`plugins/bambu-lab/README.md`](plugins/bambu-lab/README.md))
+## Quickstart Example Prompts (All 12 in [`plugins/bambu-lab/README.md`](plugins/bambu-lab/README.md))
 
-- **WLAN-Drucker finden:** *"Finde meinen Bambu Lab Drucker im WLAN, prüfe seinen Status (Developer Mode, AMS-Filamentslots, Temperaturen) und verbinde ihn sicher!"*
-- **CAD-Idee → Slicer (inkl. Stützen) → Freigabe:** *"Konstruiere eine Wandhalterung für Studio-Kopfhörer (48 mm Bügelbreite, zwei 4,5 mm Senklöcher), aktiviere automatisch Stützstrukturen bei Überhängen, zeige mir 3D-Vorschau und Sicherheitskarte und warte auf meine Freigabe vor dem Druck."*
-- **Live-WLAN-Kamera im Chat:** *"Schalte die Bauraum-Beleuchtung ein, zeig mir ein aktuelles Live-Kamerabild vom Druckbett im Chat und nenne Schicht, Restzeit und Temperaturen."*
-- **TPU-Testdruck (< 10 Min.):** *"Erstelle einen kleinen flexiblen TPU-Kabelring (< 10 Min.), slice ihn mit `flexible_tpu` über die externe Spule (nicht AMS!) und zeige mir erst Vorschau und Dauer zur Freigabe."*
+- **Discover & Pair Wi-Fi Printer:** *"Find my Bambu Lab printer on Wi-Fi, inspect Developer Mode readiness, AMS filament slots, and temperatures, and pair it securely!"*
+- **CAD Idea → Slicer (with Supports) → Approval:** *"Design a wall-mounted studio headphone hanger (48 mm headband width, two 4.5 mm countersunk holes), auto-enable supports for overhangs, show me the 3D preview and Safety Card, and wait for my approval before printing."*
+- **Live Wi-Fi Camera in Chat:** *"Turn on the chamber light, show me a live camera snapshot of the build plate in chat, and report current layer, remaining time, and temperatures."*
+- **Fast < 10-Min TPU Flex Test:** *"Create a tiny flexible TPU cable ring (< 10 min), slice it with `flexible_tpu` on the external spool (not AMS!), and show me the preview and duration for approval."*
 
 ---
 
-## Repository-Struktur
+## Repository Layout
 
 ```text
 .
-├── LICENSE                             # Open-Source MIT-Lizenz (Stefan Rohringer)
-├── THIRD_PARTY_NOTICES.md              # Drittanbieter-Lizenzen & AGPL-3.0-Prozessgrenze
-├── SECURITY.md                         # Hardware- & Credential-Sicherheitsrichtlinie
+├── VERSION                             # Canonical Semantic Version (1.0.0)
+├── CHANGELOG.md / CHANGELOG.de.md      # Release history (English / Deutsch)
+├── CONTRIBUTING.md / CONTRIBUTING.de.md# Developer & release guide (English / Deutsch)
+├── SECURITY.md / SECURITY.de.md        # Hardware & credential security policy (English / Deutsch)
+├── LICENSE                             # Open-Source MIT License (Stefan Rohringer)
+├── THIRD_PARTY_NOTICES.md              # Dependency SPDX notices & AGPL-3.0 CLI boundary
+├── README.md / README.de.md            # Root documentation (English / Deutsch)
 ├── .agents/
-│   └── plugins.json                    # Workspace-weite Auto-Erkennung des Plugins
+│   └── plugins.json                    # Workspace auto-discovery manifest
 ├── plugins/
-│   └── bambu-lab/                      # Eigenständiges Plugin-Paket (${PLUGIN_ROOT})
-│       ├── plugin.json                 # Antigravity-v1-Manifest (hardware, MIT, Stefan Rohringer)
-│       ├── mcp_config.json             # MCP stdio-Launcher (PYTHONDONTWRITEBYTECODE=1)
-│       ├── hooks.json                  # Fail-closed Root-PreToolUse-Hardware-Safety-Hook
-│       ├── README.md                   # Komplett-Handbuch mit 12 Beispiel-Prompts (DE/EN)
-│       ├── THIRD_PARTY_NOTICES.md      # Paketierte Drittanbieter-Hinweise
-│       ├── requirements.txt            # Fixierte CAD/OCCT/Mesh/Slicer/MCP-Abhängigkeiten
-│       ├── LICENSE                     # MIT-Lizenz (Stefan Rohringer)
-│       ├── assets/logo.svg             # Selbstständiges Vektor-Icon
-│       ├── rules/AGENTS.md             # Sicherheits- & 3-Stufen-Freigaberegeln (< 24 KB)
+│   └── bambu-lab/                      # Standalone redistributable plugin (${PLUGIN_ROOT})
+│       ├── VERSION                     # Plugin Semantic Version (1.0.0)
+│       ├── plugin.json                 # Antigravity v1 manifest (hardware, MIT, v1.0.0)
+│       ├── mcp_config.json             # Zero-bytecode MCP stdio launcher
+│       ├── hooks.json                  # Fail-closed root PreToolUse hardware safety hook
+│       ├── README.md / README.de.md    # Complete user manual & 12 prompts (English / Deutsch)
+│       ├── THIRD_PARTY_NOTICES.md      # Packaged third-party notices
+│       ├── requirements.txt            # Pinned CAD/OCCT/mesh/slicer/MCP dependencies
+│       ├── LICENSE                     # MIT License (Stefan Rohringer)
+│       ├── assets/logo.svg             # Self-contained vector icon
+│       ├── rules/AGENTS.md             # Hardware safety, 3-gate approval & credential rules
 │       ├── scripts/
-│       │   ├── install_global.sh       # Linux/macOS-Installer (~/.gemini/config/plugins/bambu-lab)
-│       │   ├── pre_print_safety_hook.py# Reiner Stdlib PreToolUse-Hook (deny / force_ask / allow)
-│       │   ├── bambu_mcp_server.py     # Reiner Stdlib-Kaltstart MCP stdio + --cli Server (14 Tools)
-│       │   └── bambu_runtime/          # CAD, Visual-QA, Profil-Flattener, Forensik, Transporte, UI
+│       │   ├── install_global.sh       # Linux/macOS installer (--bootstrap, --verify, --version)
+│       │   ├── pre_print_safety_hook.py# Pure-stdlib PreToolUse hook (deny / force_ask / allow)
+│       │   ├── bambu_mcp_server.py     # Pure-stdlib cold-start MCP stdio + --cli server (14 tools)
+│       │   └── bambu_runtime/          # CAD, visual QA, profile flattener, forensics, transports, EN/DE UI
 │       └── skills/
-│           ├── bambu-design-to-print/  # Idee -> CAD/Blender -> QA -> Slice -> Freigabe -> Druck
-│           ├── bambu-dfm-and-slicing/  # 56 Clean-Room-Profile + lokale Bambu-Studio-Profil-Erkennung
-│           └── bambu-printer-connect/  # WLAN FTPS/MQTT, Air-Gap & bambu_local_bridge.py
-├── pyproject.toml                      # Python-Abhängigkeits- & pytest-Konfiguration (MIT)
+│           ├── bambu-design-to-print/  # Idea -> CAD/Blender -> QA -> Slice -> Approval -> Print
+│           ├── bambu-dfm-and-slicing/  # 56 clean-room profiles + runtime local Bambu Studio discovery
+│           └── bambu-printer-connect/  # Wi-Fi FTPS/MQTT, code rotation, Air-Gap & bambu_local_bridge.py
+├── pyproject.toml                      # Workspace metadata (v1.0.0, MIT) & pytest configuration
 └── tests/
-    ├── unit/                           # Unit-, Security- & Portabilitätstests (M1–M8)
-    ├── integration/                    # MCP-stdio-, SEP-1865-UI- & Installer-Integrationstests
-    └── e2e/                            # 4-stufige Opaque-Box-E2E-Suite & Loopback-P2S-Harness
+    ├── unit/                           # Unit, security, portability & SemVer tests (M1–M8)
+    ├── integration/                    # MCP stdio, SEP-1865 EN/DE UI & installer integration tests
+    └── e2e/                            # 4-tier 204-test opaque-box E2E suite & loopback P2S harness
 ```
-
-### Architektur-Invarianten
-
-1. **Unveränderliches, Bytecode-freies `${PLUGIN_ROOT}`:** Keine `__pycache__`, `.pyc`, Secrets oder Laufzeitdateien in `plugins/bambu-lab/` — alle veränderlichen Daten liegen in `${PLUGIN_DATA}` (`~/.local/share/antigravity-bambu-lab`).
-2. **Reiner Stdlib-Kaltstart:** `bambu_mcp_server.py`, `pre_print_safety_hook.py` und `bambu_local_bridge.py` starten ohne vorinstallierte Wheels und delegieren automatisch an `${PLUGIN_DATA}/venv`.
-3. **Zero-Leak-Secret-Vault:** Zugangsdaten werden über `<credential-card kind="raw_secret">` erfasst, `0600` Fernet-verschlüsselt abgelegt und in allen Ausgaben maskiert (`[REDACTED]`).
-4. **Fail-Closed-Hardware-Gate:** Root-`hooks.json` blockiert ungeprüfte/manipulierte `.gcode.3mf`-Dateien (`deny`), erzwingt `force_ask` vor Heiz-/Bewegungsbefehlen und lässt Not-Befehle (`pause`, `stop`) sofort durch.
 
 ---
 
-## Tests ausführen
+## Running Tests & Version Checks
 
 ```bash
-# Unit-, Sicherheits-, Portabilitäts- & Integrationstests (ohne Bytecode)
+# Check CLI & installer versions
+bash plugins/bambu-lab/scripts/install_global.sh --version
+python3 -B plugins/bambu-lab/scripts/bambu_mcp_server.py --version
+
+# Run unit, security, portability & integration tests (zero bytecode)
 PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest tests/unit tests/integration
 
-# Vollständige 4-stufige Opaque-Box-E2E-Suite
+# Validate & execute the 4-tier 204-test opaque-box E2E suite
+PYTHONDONTWRITEBYTECODE=1 python3 -B tests/e2e/run_e2e.py --validate-suite
 PYTHONDONTWRITEBYTECODE=1 python3 -B tests/e2e/run_e2e.py
 ```
 
-## Lizenz & Sicherheit
+## License & Security
 
-- **Lizenz:** Open Source unter der **[MIT License](LICENSE)** — **Copyright (c) 2026 Stefan Rohringer** (siehe auch [`plugins/bambu-lab/LICENSE`](plugins/bambu-lab/LICENSE)).
-- **Drittanbieter- & Bambu-Studio-Lizenzabgrenzung:** [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
-- **Hardware- & Credential-Sicherheitsrichtlinie:** [`SECURITY.md`](SECURITY.md).
+- **License:** Open Source under the **[MIT License](LICENSE)** — **Copyright (c) 2026 Stefan Rohringer** (see also [`plugins/bambu-lab/LICENSE`](plugins/bambu-lab/LICENSE)).
+- **Third-Party & Bambu Studio AGPL-3.0 Process Boundary:** [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+- **Hardware & Credential Security Policy (EN / DE):** [`SECURITY.md`](SECURITY.md).

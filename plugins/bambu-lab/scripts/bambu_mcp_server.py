@@ -260,13 +260,20 @@ MCP_APP_MIME_TYPE = "text/html;profile=mcp-app"
 
 
 def _resolve_server_version() -> str:
-    manifest_path = _THIS_DIR.parent / "plugin.json"
+    plugin_root = _THIS_DIR.parent
+    ver_path = plugin_root / "VERSION"
+    with contextlib.suppress(Exception):
+        if ver_path.is_file():
+            v_txt = ver_path.read_text(encoding="utf-8").strip()
+            if v_txt:
+                return v_txt
+    manifest_path = plugin_root / "plugin.json"
     with contextlib.suppress(Exception):
         raw = json.loads(manifest_path.read_text(encoding="utf-8"))
         ver = raw.get("version")
         if isinstance(ver, str) and ver.strip():
             return ver.strip()
-    return "0.1.0"
+    return "1.0.0"
 
 
 SERVER_VERSION: str = _resolve_server_version()
@@ -599,7 +606,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     },
     {
         "name": "bambu_render_ui_preview",
-        "description": "Render zero-CDN CSP-compliant interactive HTML (plate_viewer_3d or safety_approval_card) fitting <= 420px inline <agent-embed> height budget.",
+        "description": "Render zero-CDN CSP-compliant interactive HTML (plate_viewer_3d or safety_approval_card) with interactive EN/DE language toggle fitting <= 420px inline <agent-embed> height budget.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -608,6 +615,12 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "model_artifact_json": {"type": ["object", "null"], "default": None},
                 "printer_id": {"type": "string", "default": "default"},
                 "output_html_path": {"type": ["string", "null"], "default": None},
+                "language": {
+                    "type": "string",
+                    "enum": ["en", "de"],
+                    "default": "en",
+                    "description": "Initial display language ('en' English or 'de' Deutsch); users can also toggle EN/DE live inside the widget.",
+                },
             },
             "required": ["mode"],
             "additionalProperties": False,
@@ -878,6 +891,7 @@ def dispatch_tool_call(
         binaries = discover_binaries(paths.data_dir)
         fleet = [s.to_dict() for s in _load_fleet_registry().list_fleet_specs()]
         return {
+            "plugin_version": SERVER_VERSION,
             "data_dir": str(paths.data_dir),
             "plugin_root": str(paths.plugin_root),
             "paths": paths.to_dict(),
@@ -1054,6 +1068,7 @@ def dispatch_tool_call(
             model_artifact_json=arguments.get("model_artifact_json"),
             printer_id=arguments.get("printer_id", DEFAULT_PRINTER_ID),
             output_html_path=arguments.get("output_html_path"),
+            language=arguments.get("language", "en"),
             data_dir=data_dir,
         )
 
@@ -1574,6 +1589,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--args-json",
         default="{}",
         help="JSON object string of tool arguments when using --cli (default: '{}').",
+    )
+    parser.add_argument(
+        "-V",
+        "--version",
+        action="version",
+        version=f"bambu-lab {SERVER_VERSION}",
+        help="Print plugin version and exit.",
     )
     return parser
 

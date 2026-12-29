@@ -1,222 +1,205 @@
-# Bambu Lab 3D Print Studio — Natives Antigravity Plugin (`bambu-lab`)
+# Bambu Lab 3D Print Studio — Native Antigravity Plugin (`bambu-lab`)
 
-`bambu-lab` (`v0.1.0`) ist ein eigenständiges All-in-One-Hardware-Plugin für die **Antigravity Desktop App** (Linux & macOS). Du beschreibst per Text im Chat einfach deine Idee — das Plugin erstellt das 3D-Modell (parametrisches CAD oder Blender), prüft Geometrie und Überhänge, slicet vollautomatisch (inklusive Stützen, Brim, Infill und Druckprofilen) in eine forensisch geprüfte `.gcode.3mf`, zeigt dir die interaktive 3D-Druckplatte sowie ein Live-WLAN-Kamerabild im Chat und **sendet den Druck nach zwingender menschlicher Freigabe direkt über dein WLAN an deinen Bambu Lab 3D-Drucker**.
+**Version `1.0.0`** · **License: [MIT](./LICENSE)** · **Author: Stefan Rohringer** · **Platform: Linux & macOS**  
+**Language:** **🇬🇧 English** | **[🇩🇪 Deutsch](./README.de.md)**
+
+`bambu-lab` (`v1.0.0`) is a standalone, all-in-one native hardware plugin for the **Antigravity Desktop App** (Linux & macOS). Describe any 3D product idea in plain text in chat — the plugin generates precision parametric CAD or Blender geometry, runs 10-point geometric and overhang QA, slices automatically (including supports, brim, infill, and material profiles) into a forensically verified `.gcode.3mf`, renders an interactive 3D G-code layer viewer (`EN / DE`) and live Wi-Fi camera snapshot in chat, and **dispatches the print over Wi-Fi to your Bambu Lab 3D printer strictly after multi-stage human approval**.
 
 > [!CAUTION]
-> **Zwingende Menschliche Freigabe (Human-in-the-Loop Hardware-Sicherheit):**
-> Ein 3D-Drucker bewegt Achsen und heizt Düse sowie Druckbett auf bis zu **300 °C / 110 °C**. Dieses Plugin startet **niemals** eigenständig einen Druck, heizt niemals ohne Bestätigung auf und speichert keine Klartext-Passwörter. Vor jedem physischen Druckstart greifen **vier unabhängige Sicherheitsschichten** — inklusive eines unumgehbaren nativen **Erlauben / Ablehnen**-Dialogs in der Antigravity App (`PreToolUse` → `force_ask`).
+> **Mandatory Human-in-the-Loop Hardware Safety:**
+> A 3D printer moves motorized axes and heats the nozzle and bed up to **300 °C / 110 °C**. This plugin **never** starts a print autonomously, never heats without confirmation, and never stores plaintext passwords. Four independent safety layers — culminating in an uncacheable native **Allow / Deny** system dialog in the Antigravity App (`PreToolUse` → `force_ask`) — guard every physical print action.
 
 ---
 
-## Inhaltsverzeichnis
+## Table of Contents
 
-1. [Zwingende Menschliche Freigabe (4-Stufen-Sicherheitsarchitektur)](#1-zwingende-menschliche-freigabe-4-stufen-sicherheitsarchitektur)
-2. [Installation & Einrichtung in 60 Sekunden (Linux & macOS)](#2-installation--einrichtung-in-60-sekunden-linux--macos)
-3. [So funktioniert der Workflow: CAD → QA → Slicer (inkl. Stützen) → Drucker](#3-so-funktioniert-der-workflow-cad--qa--slicer-inkl-stützen--drucker)
-4. [12 kopierfertige Beispiel-Prompts für den Chat](#4-12-kopierfertige-beispiel-prompts-für-den-chat)
-5. [Unterstützte Bambu Lab Flotte (9 Modelle) & 8 Slicer-Archetypen](#5-unterstützte-bambu-lab-flotte-9-modelle--8-slicer-archetypen)
-6. [Verbindungsmodi, `${PLUGIN_DATA}`-Struktur & 14 MCP-Tools](#6-verbindungsmodi-plugin_data-struktur--14-mcp-tools)
-7. [English Quickstart & Safety Summary, Troubleshooting, Uninstall & License](#7-english-quickstart--safety-summary-troubleshooting-uninstall--license)
+1. [Mandatory 3-Stage Human Approval Architecture](#1-mandatory-3-stage-human-approval-architecture)
+2. [60-Second Installation & Wi-Fi Setup (Linux & macOS)](#2-60-second-installation--wi-fi-setup-linux--macos)
+3. [End-to-End Workflow: CAD → QA → Slicer (with Supports) → Printer](#3-end-to-end-workflow-cad--qa--slicer-with-supports--printer)
+4. [12 Copy-Paste Example Prompts](#4-12-copy-paste-example-prompts)
+5. [Supported Bambu Lab Fleet (9 Models) & 8 Slicer Archetypes](#5-supported-bambu-lab-fleet-9-models--8-slicer-archetypes)
+6. [Transport Modes, `${PLUGIN_DATA}` Layout & All 14 MCP Tools](#6-transport-modes-plugin_data-layout--all-14-mcp-tools)
+7. [Troubleshooting, Clean Uninstall & License](#7-troubleshooting-clean-uninstall--license)
 
 ---
 
-## 1. Zwingende Menschliche Freigabe (Grafischer 3-Gate-Workflow + Hardware-Hook)
+## 1. Mandatory 3-Stage Human Approval Architecture
 
-Selbst wenn du in deinem ersten Prompt schreibst *„Konstruiere X, slice es und drucke es direkt!“*, erzwingt `bambu-lab` eine **mehrstufige grafische Freigabe durch den Menschen** in der Antigravity App:
+Even if your prompt asks *"Design X, slice it, and print it right away!"*, `bambu-lab` enforces a **3-stage graphical human approval workflow** inside the Antigravity App:
 
 ```mermaid
 flowchart LR
-    A["1. CAD / Blender Modell\n+ Grafischer 3D-Viewer\n(STAGE 1 · 3D DESIGN GATE)"] -->|"1. Freigabe Mensch\n(Form & Maße OK)"| B["2. Automatisches Slicen\n(Bambu Studio / Planar\n+ 10-Pkt .gcode.3mf Audit)"]
-    B --> C["3. Grafisches Slicer-Cockpit\n(STAGE 2: Stützen, Brim, Temps,\nZeit, Vorschau & Live-Cam)"]
-    C -->|"2. Freigabe Mensch\n(Stützen & Settings OK)"| D["4. Antigravity Systemdialog\n(PreToolUse Hook: force_ask)"]
-    D -->|"3. Klick auf Erlauben"| E["WLAN-Druckstart\n(FTPS :990 + MQTT :8883)"]
+    A["1. CAD / Blender Model\n+ Graphical 3D Viewer\n(STAGE 1 · 3D DESIGN GATE)"] -->|"1. Human Approval\n(Shape & Dimensions OK)"| B["2. Automated Slicing\n(Bambu Studio / Planar\n+ 10-Pt .gcode.3mf Audit)"]
+    B --> C["3. Graphical Slicer Cockpit\n(STAGE 2: 3D G-Code Layers, Supports,\nBrim, Temps, Time & Live Cam)"]
+    C -->|"2. Human Approval\n(Supports & Settings OK)"| D["4. Antigravity Native Dialog\n(PreToolUse Hook: force_ask)"]
+    D -->|"3. Click Allow"| E["Wi-Fi Print Dispatch\n(FTPS :990 + MQTT :8883)"]
 ```
 
-| Schutz- & Freigabestufe | Was du grafisch in der Antigravity App siehst & bestätigst | Durchgesetzt durch |
+| Safety & Approval Gate | What You Visually Inspect & Approve in Antigravity | Enforced By |
 | :--- | :--- | :--- |
-| **Vorbereitung: Plugin- & Secret-Hoheit** | **Du** aktivierst das Plugin in der Antigravity App (*Settings → Plugins*) und trägst deinen 8-stelligen **LAN Access Code** einmalig in der sicheren `<credential-card kind="raw_secret">` ein (`0600` Fernet-verschlüsselt in `${PLUGIN_DATA}/secrets/`, niemals im Klartext). | [`plugin.json`](./plugin.json), [`rules/AGENTS.md`](./rules/AGENTS.md), [`secret_store.py`](./scripts/bambu_runtime/secret_store.py) |
-| **Freigabe 1: Grafisches 3D-Design-Gate (VOR dem Slicen)** | Nach dem Konstruieren in CAD (`build123d` / `OpenSCAD` / `FreeCAD`) oder `Blender` stoppt der Agent und zeigt dir den **interaktiven 3D-Viewer (`STAGE 1 · 3D DESIGN GATE`)** zum Drehen/Zoomen (inkl. roter `>45°`-Überhang-Anzeige und `Supports / Brim`-Empfehlung) sowie das 6-Ansichten-QA-Blatt. Du kannst Maße/Form beliebig anpassen lassen — erst nach deiner Design-Freigabe wird geslict! | [`rules/AGENTS.md`](./rules/AGENTS.md) §3, [`plate_viewer.py`](./scripts/bambu_runtime/ui_templates/plate_viewer.py) |
-| **Freigabe 2: Grafisches Slicer-, Stützen- & Safety-Gate (VOR dem Druck)** | Nach dem Slicen stoppt der Agent erneut und zeigt das **grafische Slicer- & Safety-Cockpit (`STAGE 2 · SLICER & SAFETY GATE`)**: **Stützen (`ON/OFF`)**, **Brim (`ON/OFF`)**, **Profil (`part_intent`)**, **Bauteilmaße**, **Filament/AMS-Slot**, **Düsen- & Betttemperatur**, **Gewicht (`g`) & Druckzeit**, **Platten-Vorschaubild** und **Live-Kamerabild vom Druckbett**. Willst du andere Stützen oder mehr Infill, slict er sofort neu. | [`rules/AGENTS.md`](./rules/AGENTS.md) §5, [`safety_card.py`](./scripts/bambu_runtime/ui_templates/safety_card.py) |
-| **Freigabe 3: Unumgehbarer App-Dialog (`force_ask`)** | Erst nach deiner ausdrücklichen Freigabe von Stufe 2 ruft der Agent `bambu_start_print(..., human_confirmed=True)` auf. Der Root-`PreToolUse`-Hook prüft kryptografisch `${PLUGIN_DATA}/receipts/<slice_sha256>.json` + `.gcode.3mf`: **manipuliert / ungeprüft → `deny`**; **gültig → `force_ask` (nativer Erlauben/Ablehnen-Systemdialog in der Antigravity App — selbst im Auto-/Turbo-Modus!)**. Rohe Befehle (`bambu_send_raw_command`) sind immer `deny`. | [`hooks.json`](./hooks.json), [`pre_print_safety_hook.py`](./scripts/pre_print_safety_hook.py) |
-| **Not-Stopp jederzeit sofort (`allow`)** | Sicherheits- und Lichtbefehle ohne Heiz-/Bewegungsrisiko (`stop`, `pause`, `light_on`, `light_off`) werden sofort ohne Rückfrage-Verzögerung ausgeführt. | [`pre_print_safety_hook.py`](./scripts/pre_print_safety_hook.py) |
-
-> [!IMPORTANT]
-> **Kurz gesagt:** **1. CAD/Blender bauen → Mensch gibt 3D-Modell grafisch frei → 2. Slicen → Mensch gibt Stützen, Druckeinstellungen & freies Druckbett grafisch frei → 3. Klick auf „Erlauben“ im Antigravity-Systemdialog → Druck startet!**
+| **Setup: Plugin & Secret Custody** | **You** enable the plugin in Antigravity (*Settings → Plugins*) and enter your 8-character **LAN Access Code** once via the masked `<credential-card kind="raw_secret">` prompt (`0600` Fernet-encrypted in `${PLUGIN_DATA}/secrets/`, zero plaintext anywhere). | [`plugin.json`](./plugin.json), [`rules/AGENTS.md`](./rules/AGENTS.md), [`secret_store.py`](./scripts/bambu_runtime/secret_store.py) |
+| **Gate 1: Graphical 3D Design Gate (BEFORE Slicing)** | After generating CAD (`build123d` / `OpenSCAD` / `FreeCAD`) or `Blender` geometry, the agent stops and displays the **interactive 3D Build-Plate Viewer (`STAGE 1 · 3D DESIGN GATE`, switchable `EN / DE`)** with red `>45°` overhang heatmap, `Supports / Brim` recommendations, and 6-panel orthographic QA sheet. Request any dimension/fillet tweaks — slicing starts only after your approval. | [`rules/AGENTS.md`](./rules/AGENTS.md) §3, [`plate_viewer.py`](./scripts/bambu_runtime/ui_templates/plate_viewer.py) |
+| **Gate 2: Graphical Slicer, Supports & Safety Gate (BEFORE Printing)** | After slicing, the agent stops again and embeds both the **3D G-Code Layer Viewer (`STAGE 2 · SLICED PLATE` with Bambu Studio colors for walls, green supports, cyan brim, red infill & `Layer 1..N` slider)** and the **Safety Cockpit (`STAGE 2 · SLICER & SAFETY GATE`, `EN / DE`)** showing **Supports (`ON/OFF`)**, **Brim (`ON/OFF`)**, **Profile (`part_intent`)**, **Dimensions**, **Filament/AMS Slot**, **Nozzle & Bed Temps**, **Mass (`g`) & Print Time**, **Plate Thumbnail**, and **Live Camera Snapshot**. | [`rules/AGENTS.md`](./rules/AGENTS.md) §5, [`safety_card.py`](./scripts/bambu_runtime/ui_templates/safety_card.py) |
+| **Gate 3: Uncacheable App Dialog (`force_ask`)** | Only after your explicit Stage 2 approval does the agent invoke `bambu_start_print(..., human_confirmed=True)`. The root `PreToolUse` hook cryptographically re-verifies `${PLUGIN_DATA}/receipts/<slice_sha256>.json` + `.gcode.3mf`: **tampered / unverified → `deny`**; **valid → `force_ask` (native Allow/Deny system dialog in the Antigravity App, even in Auto/Turbo mode)**. Raw G-code commands (`bambu_send_raw_command`) are always `deny`. | [`hooks.json`](./hooks.json), [`pre_print_safety_hook.py`](./scripts/pre_print_safety_hook.py) |
+| **Zero-Delay Emergency Stop (`allow`)** | Non-heating emergency and lighting controls (`stop`, `pause`, `light_on`, `light_off`) execute immediately with zero confirmation delay. | [`pre_print_safety_hook.py`](./scripts/pre_print_safety_hook.py) |
 
 ---
 
-## 2. Installation & Einrichtung in 60 Sekunden (Linux & macOS)
+## 2. 60-Second Installation & Wi-Fi Setup (Linux & macOS)
 
-### Voraussetzungen
+### Prerequisites
 
-- **Python**: `3.10–3.13` (`3.12` empfohlen). Alle drei Einstiegspunkte (`bambu_mcp_server.py`, `pre_print_safety_hook.py`, `bambu_local_bridge.py`) starten **ohne vorinstallierte Drittanbieter-Pakete** auf reinem Standard-Python.
-  - **macOS (Apple CLT Python 3.9)**: Wenn `uv` installiert ist (`/opt/homebrew/bin/uv`, `/usr/local/bin/uv`, `~/.local/bin/uv`), legt `bambu_setup_environment(install_missing_python_deps=True)` automatisch eine Python-`3.12`-Venv in `${PLUGIN_DATA}/venv` an, damit `build123d`, `cadquery` und `cadquery-ocp` sauber laufen.
-- **Optionale Zusatzprogramme** *(werden automatisch in `PATH`, `${PLUGIN_DATA}/bin/`, macOS `/Applications/*.app` & `~/Applications/*.app`, Homebrew, Linux Flatpak, Snap & `~/Applications/*.AppImage` erkannt)*:
-  - **Slicer**: **Bambu Studio** `02.08+` / `02.09+` oder **OrcaSlicer**. Falls keines installiert ist, slicet der eingebaute planare FFF-Slicer (`trimesh` + `shapely`) direkt in geprüfte `.gcode.3mf`-Dateien.
-  - **CAD & 3D**: `build123d` & `cadquery` (automatisch in `${PLUGIN_DATA}/venv`), optional `openscad`, `freecadcmd` / `FreeCAD.app` und `blender` (`4.x` / `5.x`). Zudem nahtlos kompatibel mit verbundenen Plugins wie `cad`, `blender`, `robotics`, `tripo-3d` oder `meshy`.
+- **Python**: `3.10–3.13` (`3.12` recommended). All three entrypoints (`bambu_mcp_server.py`, `pre_print_safety_hook.py`, `bambu_local_bridge.py`) cold-start on **pure Python stdlib** with zero pre-installed third-party packages.
+  - **macOS (Apple CLT Python 3.9)**: When `uv` is installed (`/opt/homebrew/bin/uv`, `/usr/local/bin/uv`, `~/.local/bin/uv`), `bambu_setup_environment(install_missing_python_deps=True)` automatically provisions a Python `3.12` virtual environment inside `${PLUGIN_DATA}/venv` for `build123d`, `cadquery`, and `cadquery-ocp`.
+- **Optional Companion Binaries** *(auto-discovered across `PATH`, `${PLUGIN_DATA}/bin/`, macOS `/Applications/*.app` & `~/Applications/*.app`, Homebrew, Linux Flatpak, Snap & `~/Applications/*.AppImage`)*:
+  - **Slicer**: **Bambu Studio** `02.08+` / `02.09+` or **OrcaSlicer**. When neither is installed, the built-in planar FFF slicer (`trimesh` + `shapely`) slices directly into forensically verified `.gcode.3mf` archives.
+  - **CAD & 3D**: `build123d` & `cadquery` (auto-installed in `${PLUGIN_DATA}/venv`), optional `openscad`, `freecadcmd` / `FreeCAD.app`, and `blender` (`4.x` / `5.x`). Interoperates seamlessly with `cad`, `blender`, `robotics`, `tripo-3d`, and `meshy` plugins.
 
-### Schritt 1 — Plugin global installieren (~15 Sekunden)
+### Step 1 — Install Globally (~15 Seconds)
 
 ```bash
-# Schnelle Installation nach ~/.gemini/config/plugins/bambu-lab:
+# Fast global install into ~/.gemini/config/plugins/bambu-lab:
 bash plugins/bambu-lab/scripts/install_global.sh --verify
 
-# Oder direkt inklusive vollständiger Python-3D/CAD-Umgebung (~/.local/share/antigravity-bambu-lab/venv):
+# Or pre-install the isolated Python 3D/CAD environment immediately (~/.local/share/antigravity-bambu-lab/venv):
 bash plugins/bambu-lab/scripts/install_global.sh --bootstrap --verify
 ```
 
-Auch **ohne** `--bootstrap` ist das Plugin sofort nutzbar: Beim ersten Chat-Aufruf richtet `bambu_setup_environment(install_missing_python_deps=True)` die `${PLUGIN_DATA}/venv` automatisch ein und arbeitet direkt in **derselben laufenden Sitzung** weiter (**kein Neustart** der Antigravity App erforderlich).
+Even **without** `--bootstrap`, the plugin works out of the box: on the first chat call, `bambu_setup_environment(install_missing_python_deps=True)` provisions `${PLUGIN_DATA}/venv` automatically and continues in the **same active chat session** (**zero app restart required**).
 
-Unterstützte Installer-Flags:
-- `--target-dir <ordner>`: Benutzerdefiniertes Plugin-Verzeichnis (Standard: `~/.gemini/config/plugins/bambu-lab`)
-- `--data-dir <ordner>`: Benutzerdefiniertes `${PLUGIN_DATA}`-Verzeichnis (Standard: `~/.local/share/antigravity-bambu-lab`)
-- `--bootstrap`, `--bootstrap-venv`: Installiert alle 16 CAD-/Mesh-/Slicer-/MCP-Pakete aus [`requirements.txt`](./requirements.txt) sofort in `${PLUGIN_DATA}/venv`
-- `--verify`: Führt Post-Install-Prüfungen für Manifeste, Safety-Hook, MCP `stdio`/`--cli`, Local-Bridge und Zero-`__pycache__` aus
-- `--dry-run`: Vorschau aller Aktionen und Sicherheitsprüfungen ohne Schreibzugriff
+Supported installer flags:
+- `--target-dir <dir>`: Custom plugin install path (default: `~/.gemini/config/plugins/bambu-lab`)
+- `--data-dir <dir>`: Custom `${PLUGIN_DATA}` directory (default: `~/.local/share/antigravity-bambu-lab`)
+- `--bootstrap`, `--bootstrap-venv`: Immediately install all 16 CAD/mesh/slicer/MCP packages from [`requirements.txt`](./requirements.txt) into `${PLUGIN_DATA}/venv`
+- `--verify`: Run offline post-install checks on manifests, safety hook, MCP `stdio`/`--cli`, local bridge, SemVer sync, and zero `__pycache__`
+- `--dry-run`: Preview all planned operations and path guards without modifying disk
+- `-V`, `--version`: Print plugin version (`bambu-lab 1.0.0`) and exit
 
-*(Alternativ für ein einzelnes Projekt per `.agents/plugins.json`: `{"entries": [{"path": "plugins", "exclude": []}]}`.)*
+### Step 2 — Enable Plugin in the Antigravity App
 
-### Schritt 2 — Plugin in der Antigravity App freigeben & prüfen
+1. Open **Settings → General → Interface Layout** and select **Software Engineering** (so the Plugins & MCP panel is visible).
+2. Open **Plugins → Installed**, verify **Bambu Lab 3D Print Studio** (`bambu-lab` `v1.0.0`) is enabled, and confirm its MCP tools and `PreToolUse` safety hook are active.
 
-1. Öffne **Settings → General → Interface Layout** und wähle **Software Engineering** (damit die Plugin- und MCP-Ansicht eingeblendet wird).
-2. Öffne **Plugins → Installed**, aktiviere bzw. prüfe **Bambu Lab 3D Print Studio** (`bambu-lab`) und vergewissere dich, dass die MCP-Tools und der Safety-Hook aktiv sind.
-
-### Schritt 3 — Bambu Lab Drucker für drahtlosen WLAN-Zugriff vorbereiten
+### Step 3 — Prepare Your Bambu Lab Printer for Wireless Wi-Fi Access
 
 > [!NOTE]
-> **Kein Netzwerkkabel nötig!** Bambus Bezeichnung *„Nur LAN“ / „LAN Only Mode“* bedeutet **lokales Heim-WLAN** (direkte Verbindung zwischen deinem Computer und deinem Drucker über dein WLAN zu Hause ohne Umweg über die Bambu-Cloud).
+> **No Ethernet cable required!** Bambu's *"LAN Only Mode"* means **local home/office Wi-Fi** (direct encrypted communication between your computer and your printer over your local Wi-Fi router without routing through Bambu Cloud).
 
-- **Für vollautomatischen Direktdruck + Live-Kamera über WLAN (`lan_direct`):**
-  Aktiviere einmalig am Touchscreen deines Bambu Lab Druckers:
-  - **Bambu Lab P2S / H2-Serie / X1-Serie:** **Zahnrad (`Einstellungen`) → `Nur LAN` (`LAN Only`)** → **`Nur-LAN-Modus`: EIN** (+ **`Live-Ansicht des LAN-Modus`: EIN**) → direkt darunter **`Entwicklermodus`: EIN** *(Hinweis bestätigen → aktivieren)*.
-  - **A1 / A1 Mini:** **`Einstellungen` → Seite 3 → `Nur-LAN-Modus`: EIN → `Entwicklermodus`: EIN**.
-  - **P1S / P1P:** **`Einstellungen` → `WLAN` → `Nur LAN-Modus`: EIN → nach unten scrollen → `Entwicklermodus`: EIN**.
-  Auf derselben Seite stehen deine **WLAN-IP-Adresse** und der 8-stellige **Zugangscode (`Access Code`)** — den Code gibst du einmalig über Antigravitys sichere `<credential-card>` ein (die 15-stellige Seriennummer liest das Plugin automatisch aus dem TLS-Zertifikat des Druckers aus!).
-- **Wie dein 8-stelliger Zugangscode geschützt wird & jederzeit geändert werden kann:**
-  1. **Kein Klartext im Chat:** Du tippst den Code **niemals** als normale Chat-Nachricht ein. Der Agent blendet ein maskiertes Passwort-Feld (`<credential-card kind="raw_secret" env-var="BAMBU_LAN_ACCESS_CODE">`) ein.
-  2. **Verschlüsselter lokaler Tresor (`0600` Fernet):** Auf deinem Rechner wird der Code ausschließlich lokal mit **Fernet (`AES-128-CBC + HMAC-SHA256`)** unter strikten Benutzerrechten (`0600`) in `~/.local/share/antigravity-bambu-lab/secrets/` verschlüsselt gespeichert — `printers.json`, Logs und HTML-Vorschauen enthalten **niemals** den Code (alle Ausgaben maskieren ihn zu `[REDACTED]`).
-  3. **Code jederzeit am Bambu-Drucker neu würfeln / sperren:** Tippe am Drucker-Touchscreen neben dem Zugangscode einfach auf das **Aktualisieren-Symbol (`Refresh`)** — der alte Code ist sofort ungültig. Im Chat sagst du einfach *„Ich habe den Zugangscode am Drucker geändert“* (oder gibst den neuen Code direkt in die eingeblendete `<credential-card>` ein): `bambu_configure_printer(rotate_access_code=True)` bzw. die automatische Hot-Rotation löscht den alten Tresor-Eintrag sofort und verschlüsselt nahtlos den neuen Code, ohne deine IP- oder Druckereinstellungen zu verlieren.
-- **Alternativ ohne Umstellung am Drucker (`offline_3mf` / lokales Bambu Studio):**
-  Wenn dein Drucker im Bambu-Cloud-Modus bleiben soll (z. B. für die *Bambu Handy*-App), musst du am Touchscreen nichts ändern: Das Plugin erstellt und prüft die `.gcode.3mf` komplett fertig in `${PLUGIN_DATA}/druckdateien/`, sodass du sie lokal mit einem Klick in **Bambu Studio** öffnen und offiziell signiert drucken kannst.
-
----
-
-## 3. So funktioniert der Workflow: CAD → QA → Slicer (inkl. Stützen) → Drucker
-
-### Zwei Wege zum druckfertigen 3D-Modell
-
-- **Weg A — Direkt per Text im Chat konstruieren & anpassen:** Du beschreibst Funktion, Maße und Stückzahl auf Deutsch oder Englisch. Der Agent wählt automatisch `build123d` / `CadQuery` / `OpenSCAD` / `FreeCAD` (präzise Mechanik in `mm`, B-Rep-Export nach `.step`, `.3mf`, `.stl`) oder `blender` (organische Formen, Reliefs, Skulpturen) und zeigt dir die 3D-Vorschau. Änderungen wie *„Mach die Wand 1 mm dicker und die Kanten runder“* setzt er sofort iterativ um.
-- **Weg B — Vorhandene Datei oder externes CAD-/Blender-Plugin übergeben:** Gib einfach den Pfad zu einer `.step`, `.stp`, `.stl`, `.3mf`, `.obj`, `.glb`, `.gltf`, `.ply`, `.blend`, `.scad` oder `.FCStd`-Datei an (auch Ergebnisse aus `cad`, `blender`, `robotics`, `tripo-3d` oder `meshy`). Der Normalizer skaliert Einheiten automatisch nach `mm` (fängt den `1000×`-Meter- und `25,4×`-Zoll-Fehler ab), setzt `Z_min = 0`, richtet das Teil auf die stabilste Fläche aus und repariert einfache offene Kanten.
-
-### Automatische Prüfung, Slicing inkl. Stützen & Übergabe aller Einstellungen
-
-1. **10-Punkte-Geometrie-Gate & 6-Panel-Diagnosebild (`bambu_ingest_and_verify_model`):** Prüft Wasserdichtigkeit (2-Manifold), Volumen, Einheiten, Bauraum & Sperrzonen, Mindestwandstärke, Auflagefläche (`>= 25 mm²`), Überhänge, Mehrteil-Abstände und Mehrfarb-Extruder und rendert ein `1600×1066`-Diagnoseblatt zur Sichtprüfung.
-2. **Vollautomatisches Slicing inkl. Stützen (`bambu_auto_slice_and_audit`):**
-   - Löst die 3-stufige BBL-JSON-Vererbung (`inherits` → `include` → Preset) aus 56 mitgelieferten Profilen auf — das umgeht den bekannten **Bambu-Studio-CLI-Bug** (`Dichte 0`, `200×200`-Fallback-Bett, fehlende Start-/End-G-Code-Templates und `#9699`-XML-Double-Quotes).
-   - **Automatische Stützen & Haftung:** Erkennt die Geometrieprüfung Überhänge `> 45°`, aktiviert das Plugin automatisch `enable_support = "1"` (`normal(auto)` oder `tree(auto)` mit berechnetem Überhangwinkel `90° − θ_vert`), schaltet bei schlanken Bauteilen **Auto-Brim** zu und nutzt **Arachne** für feine Stege.
-   - **Forensische 10-Punkte-`.gcode.3mf`-Prüfung:** Prüft ZIP-Struktur, `plate_1.gcode`-MD5, `02.08`-XML-Bereinigung, Gewichts-Fallback (`used_m × 2,40528 × Dichte`), Modell-ID & Düsendurchmesser, `outside == "false"` & X/Y/Z-Bauraumgrenzen, Massendurchsatz (`2–65 g/h`), sichere Düsen-/Betttemperaturen sowie das `512×512` `Metadata/plate_1.png`-Vorschaubild und versiegelt das Zertifikat unter `${PLUGIN_DATA}/receipts/<slice_sha256>.json`.
-3. **Komplette Einstellungsübergabe & Druckstart (erst nach menschlicher Freigabe):** Nach Chat-Freigabe **und** Antigravity-App-`force_ask`-Klick lädt das Plugin die `.gcode.3mf` per **Implicit FTPS (`:990`, mit PASV-TLS-Session-Reuse)** hoch und übermittelt per **TLS MQTT (`:8883`)** sämtliche Laufzeitparameter: exakte AMS-Slot-Zuordnung (`ams_mapping2` bzw. externer Spulenhalter `254`), `bed_leveling`, `flow_cali`, `timelapse` und die MD5-Prüfsumme.
+- **For Direct Wireless Printing + Live Camera over Wi-Fi (`lan_direct`):**
+  Enable once on your Bambu Lab printer touchscreen:
+  - **Bambu Lab P2S / H2 Series / X1 Series:** **Gear (`Settings`) → `LAN Only`** → **`LAN Only Mode`: ON** (+ **`LAN Mode Liveview`: ON**) → **`Developer Mode`: ON**.
+  - **A1 / A1 Mini:** **`Settings` → Page 3 → `LAN Only Mode`: ON → `Developer Mode`: ON**.
+  - **P1S / P1P:** **`Settings` → `WLAN` → `LAN Only Mode`: ON → scroll down → `Developer Mode`: ON**.
+  That screen displays your **Wi-Fi IP address** and 8-character **Access Code** (the 15-character serial number is extracted automatically from the printer's TLS certificate!).
+- **How Your 8-Character LAN Access Code Is Protected & Rotated Anytime:**
+  1. **Zero Chat Plaintext:** You **never** type the Access Code as a chat message. The agent renders a masked password card (`<credential-card kind="raw_secret" env-var="BAMBU_LAN_ACCESS_CODE">`).
+  2. **Encrypted Local Vault (`0600` Fernet):** On disk, the code is encrypted locally with **Fernet (`AES-128-CBC + HMAC-SHA256`)** under owner-only `0600` permissions in `~/.local/share/antigravity-bambu-lab/secrets/` — never stored in `printers.json`, logs, or HTML (`[REDACTED]`).
+  3. **Regenerate / Revoke Anytime on the Printer Touchscreen:** Tap the **Refresh** icon next to the Access Code on your Bambu printer anytime — old codes are revoked immediately. In chat, simply enter the new code in `<credential-card>` or tell the agent *"I changed the Access Code on my printer"*: `bambu_configure_printer(rotate_access_code=True)` and automatic LAN hot-rotation atomically purge the old vault entry and encrypt the new code while keeping your IP and printer profile intact.
+- **Alternative Without Touchscreen Changes (`offline_3mf` / Local Bambu Studio):**
+  To keep Bambu Cloud / *Bambu Handy* active, leave the printer untouched: `bambu-lab` exports verified `.gcode.3mf` plates into `${PLUGIN_DATA}/druckdateien/` ready for 1-click opening in **Bambu Studio**.
 
 ---
 
-## 4. 12 kopierfertige Beispiel-Prompts für den Chat
+## 3. End-to-End Workflow: CAD → QA → Slicer (with Supports) → Printer
 
-Alle Druck-Prompts halten automatisch bei **3D-Vorschau + Pre-Flight Safety Card** an und warten auf deine menschliche Freigabe und deinen Klick im Antigravity-App-Dialog!
+1. **Dual-Path 3D Creation or Import**:
+   - **Path A — Text-to-CAD / Blender in Chat:** Describe dimensions, function, and quantity. The agent generates exact B-Rep solids in `mm` via `build123d` / `CadQuery` / `OpenSCAD` / `FreeCAD` (`.step`, `.3mf`, `.stl`) or organic meshes via `blender`, and iterates live on feedback (*"Round the edges by 3 mm and thicken the wall by 1 mm"*).
+   - **Path B — Existing Mesh/CAD File Interop:** Supply any `.step`, `.stp`, `.stl`, `.3mf`, `.obj`, `.glb`, `.gltf`, `.ply`, `.blend`, `.scad`, or `.FCStd` file. Automatic millimeter normalization catches `1000×` meter and `25.4×` inch scale traps, seats `Z_min = 0`, auto-orients onto the most stable face, and repairs minor open edges.
+2. **10-Point Geometric Gate & 6-Panel Visual QA (`bambu_ingest_and_verify_model`)**: Verifies 2-manifold watertightness, positive volume, unit scale, Bambu build-envelope & exclusion-zone fit, minimum wall thickness, flat bed contact (`>= 25 mm²`), overhang/bridge angles, multi-part clearance, and multi-color extruder assignments, rendering a `1600×1066` 6-panel diagnostic contact sheet + Stage 1 3D Viewer.
+3. **Flattened Profile Slicing, Supports & 10-Point `.gcode.3mf` Forensics (`bambu_auto_slice_and_audit`)**:
+   - Flattens 3-layer BBL JSON inheritance (`inherits` → `include` → leaf preset) across 56 bundled clean-room MIT profiles **plus** automatic runtime discovery of any locally installed Bambu Studio / OrcaSlicer `system/BBL` presets on your machine — eliminating the Bambu Studio `02.08` CLI inheritance bug (`density=0`, `200×200` fallback bed, missing start/end G-code, `#9699` double-quoted `compatible_printers`).
+   - **Automatic Supports & Adhesion:** Overhangs `> 45°` automatically enable `enable_support = "1"` (`normal(auto)` or `tree(auto)` with computed threshold angle), slender parts enable **Auto-Brim**, and thin walls activate **Arachne**.
+   - **10-Point Forensic Audit:** Verifies ZIP structure, `plate_1.gcode` MD5, XML sanitization, mass fallback (`used_m × 2.40528 × density`), `printer_model_id` & nozzle match, `outside == "false"` & X/Y/Z envelope bounds, mass flow (`2–65 g/h`), safe thermal limits, and `512×512` `Metadata/plate_1.png`, sealing `${PLUGIN_DATA}/receipts/<slice_sha256>.json`.
+4. **Full Parameter Dispatch After Human Approval (`bambu_start_print`)**: Uploads the verified `.gcode.3mf` via **Implicit FTPS (`:990`, with PASV TLS session reuse)** and publishes **TLS MQTT (`:8883`)** `print.project_file` with exact AMS slot mapping (`ams_mapping2` or external spool `254`), `bed_leveling`, `flow_cali`, `timelapse`, and MD5 verification.
 
-### 1. Drucker im WLAN automatisch finden & sicher koppeln
-```text
-Finde meinen Bambu Lab Drucker im WLAN, prüfe seinen Status (Developer Mode, AMS-Filamentslots, Düsen- und Betttemperatur) und verbinde ihn sicher!
-```
-*Was passiert:* Startet `bambu_setup_environment` und `bambu_discover_printers` (WLAN-SSDP), zeigt erkannte Drucker mit maskierter Seriennummer und öffnet bei Bedarf die sichere `<credential-card>` für deinen 8-stelligen LAN Access Code.
+---
 
-### 2. Mechanisches Alltags-Produkt per Text entwerfen & druckfertig machen
-```text
-Erstelle mir 4 stabile Kabelhalter für eine 28 mm Tischplatte mit je zwei 6 mm Kabelführungen. Prüfe die Druckbarkeit, slice sie für meinen Bambu Lab P2S in Bambu PLA Basic (Profil structural), zeige mir die 3D-Plattenvorschau sowie die Sicherheitskarte und bereite den Druck zur Freigabe vor.
-```
-*Was passiert:* Konstruiert das Teil maßhaltig in `build123d`, packt alle 4 Kopien kollisionsfrei aufs `256×256 mm`-Bett, slicet mit erhöhter Wandzahl & Gyroid-Infill, zeigt 6-Panel-QA, 3D-Viewer & Safety Card und fragt dich vor dem Start nach Freigabe.
+## 4. 12 Copy-Paste Example Prompts
 
-### 3. Iteratives CAD-Design im Dialog (erst entwerfen, später drucken)
-```text
-Entwirf mir eine kompakte Visitenkartenbox (90 × 58 × 18 mm, 2 mm Wandstärke, Fingergriff-Aussparung vorne) und zeige mir erst nur die 3D-Vorschau und das QA-Bild — noch NICHT slicen oder drucken!
-```
-*Folge-Prompt nach Sichtung:*
-```text
-Mach alle Außenkanten mit 3 mm Radius runder, reduziere die Höhe auf 15 mm und slice die finale Version jetzt für meinen Bambu Lab P2S in Standard-PLA.
-```
-*Was passiert:* Du steuerst das CAD-Design Schritt für Schritt wie mit einem Konstrukteur, bevor überhaupt G-Code erzeugt oder der Drucker angesprochen wird.
+All print workflows automatically pause at **Stage 1 (3D Design Viewer)** and **Stage 2 (3D G-Code Layer Viewer + Safety Cockpit)** for your explicit human approval!
 
-### 4. Bauteil mit starken Überhängen & automatischen Stützen (Supports)
+### 1. Auto-Discover & Pair Printer over Wi-Fi
 ```text
-Konstruiere eine Wandhalterung für Studio-Kopfhörer (48 mm Bügelbreite, geschwungene Auflage, 60 mm Ausladung, zwei 4,5 mm Senklöcher). Erkenne automatisch alle Überhänge, aktiviere passende Stützstrukturen (Supports), prüfe die 3D-Vorschau und warte auf meine Freigabe vor dem Druck.
+Find my Bambu Lab printer on Wi-Fi, check its status (Developer Mode, AMS filament slots, nozzle and bed temperatures), and pair it securely!
 ```
-*Was passiert:* Das QA-Gate misst den Überhangwinkel, aktiviert automatisch `enable_support = "1"` samt passendem Stützwinkel, slicet die Stützstruktur mit ein und weist dich in der Safety Card auf die aktivierten Stützen hin.
+*What happens:* Runs `bambu_setup_environment` and `bambu_discover_printers` (Wi-Fi UDP SSDP + TLS `:8883` fallback), masks serial numbers, and opens the secure `<credential-card>` for your 8-character LAN Access Code.
 
-### 5. Organisches Design / Skulptur mit Blender & Feindetail-Slicing
+### 2. Parametric Desk Hardware Batch (Design → QA → Slice → Approval)
 ```text
-Erstelle mit Blender headless eine dekorative, leicht gedrehte Mini-Vase (65 mm hoch, 2,5 mm Wandstärke) in Millimetern, repariere das Mesh wasserdicht, slice es mit fine_detail (0.12 mm Schichthöhe und Baumstützen falls nötig) für meinen Bambu Lab P2S und zeige mir die Vorschau.
+Design 4 sturdy desk cable clips for a 28 mm desk edge with two 6 mm cable channels each. Verify printability, show me the 3D preview for approval, then slice for my Bambu Lab P2S in Bambu PLA Basic (structural profile) and show the Safety Card.
 ```
-*Was passiert:* Nutzt `bambu_blender_headless_build` (`blender -b --factory-startup`), prüft Wasserdichtigkeit und druckt feine Konturen mit `0.12mm Fine @BBL P2S` und `Arachne`-Wandgenerator.
 
-### 6. Vorhandene CAD-Datei (`.step` / `.stl` / `.3mf`) laden, reparieren & drucken
+### 3. Iterative Conversational CAD (Design First, Slice Later)
 ```text
-Importiere die Datei ./meine_halterung.step, richte sie automatisch auf die stabilste Druckfläche aus, repariere offene Mesh-Kanten, prüfe alle 10 Druckbarkeitskriterien für meinen Bambu Lab A1 Mini (180×180 mm Bett) und slice sie mit automatischen Stützen.
+Design a compact business-card box (90 × 58 × 18 mm, 2 mm wall thickness, front thumb cutout) and show me ONLY the 3D preview and QA sheet first — do NOT slice or print yet!
 ```
-*Was passiert:* Funktioniert genauso mit `.stl`, `.3mf`, `.obj`, `.glb`/`.gltf`, `.ply`, `.blend`, `.scad` und `.FCStd`. Erkennt automatisch falsche Meter-/Zoll-Skalierungen und prüft die exakten `180×180×180 mm`-Grenzen des A1 Mini.
+*Follow-up prompt:*
+```text
+Round all outer vertical edges with a 3 mm fillet, lower the height to 15 mm, and slice the final version now for my Bambu Lab P2S in standard PLA.
+```
 
-### 7. Schneller < 10-Minuten-Flex-Testdruck in TPU 95A
+### 4. Overhang Part with Automatic Supports & 3D G-Code Support Layer Inspection
 ```text
-Erstelle einen winzigen flexiblen TPU-Kabelring (ca. 20 × 10 × 2,4 mm mit kleiner Grifflasche), der in unter 10 Minuten fertig ist. Slice ihn mit flexible_tpu für meinen Bambu Lab P2S über die externe Spule (nicht AMS!) und zeige mir zuerst Vorschau, Temperatur und Dauer zur Freigabe.
+Design a wall-mounted studio headphone hanger (48 mm headband width, curved cradle, 60 mm projection, two 4.5 mm countersunk screw holes). Auto-detect overhangs, enable supports, show me the 3D G-code layer viewer with green supports and the Safety Card, and wait for my approval.
 ```
-*Was passiert:* Wählt automatisch `Bambu TPU 95A @BBL P2S` (`230 °C` Düse, `40 °C` Bett, gedrosselter Volumenfluss `3,5 mm³/s`), warnt vor weichem TPU im AMS und mappt auf den externen Spulenhalter (`vt_tray = 254`, `use_ams = False`).
 
-### 8. Mehrfarb-Druck mit AMS / AMS 2 Pro
+### 5. Organic Sculpture in Headless Blender + Fine-Detail Slicing
 ```text
-Lade ./logo_schild.3mf (2 Farben: Schwarz #202020 und Grün #00AE42), gleiche die Farben mit den tatsächlich eingelegten Spulen in meinem AMS / AMS 2 Pro ab, slice mit multi_color_batch inkl. Prime Tower und zeige mir die Slot-Zuordnung auf der Sicherheitskarte zur Freigabe.
+Use headless Blender to create a decorative twisted mini vase (65 mm tall, 2.5 mm wall thickness) in millimeters, repair the mesh watertight, slice with fine_detail (0.12 mm layer height and tree supports if needed) for my Bambu Lab P2S, and show me the preview.
 ```
-*Was passiert:* Prüft vor dem Start per MQTT (`bambu_get_printer_state`), ob alle benötigten AMS-Slots befüllt und vom richtigen Materialtyp sind (blockiert sonst vorab, um Leerlauf-Hänger zu vermeiden) und sendet `ams_mapping2` korrekt an den Drucker.
 
-### 9. Hitzebeständiges Outdoor-Gehäuse in ASA / ABS
+### 6. Import, Auto-Orient & Repair an Existing `.step` / `.stl` / `.3mf` File
 ```text
-Baue ein wetterfestes Sensorgehäuse (50 × 40 × 22 mm, 2,4 mm Wandstärke, Deckel-Schraubdome) für den Außeneinsatz, slice es mit high_temp_engineering in Bambu ASA inklusive 8 mm Auto-Brim und prüfe, ob mein aktueller Drucker ein geschlossenes Gehäuse hat.
+Import ./my_bracket.step, auto-orient it onto its most stable flat face, repair any open mesh edges, run all 10 printability checks for my Bambu Lab A1 Mini (180×180 mm bed), and slice with automatic supports.
 ```
-*Was passiert:* Aktiviert `Bambu ASA @BBL P2S` (`260 °C` / `95 °C`) und `8 mm` `outer_only`-Brim gegen Warping — und blockiert/warnt automatisch auf offenen Druckern wie `A1`, `A1 Mini` oder `P1P`, deren Bettlimit bzw. fehlende Einhausung ASA/ABS nicht erlaubt.
 
-### 10. Live-WLAN-Kamera & Druckstatus direkt im Chat prüfen
+### 7. Fast < 10-Minute Flexible TPU 95A Test Ring (External Spool)
 ```text
-Schalte die Bauraum-Beleuchtung meines Bambu Lab Druckers ein, hol mir ein aktuelles Live-Kamerabild vom Druckbett hier in den Chat und zeige mir Druckfortschritt, aktuelle Schicht, Restzeit, Temperaturen und eventuelle HMS-Warnungen.
+Create a tiny flexible TPU cable ring (20 × 10 × 2.4 mm with a small pull tab) that prints in under 10 minutes. Slice it with flexible_tpu for my Bambu Lab P2S using the external spool (not AMS!) and show me preview, temperatures, and duration for approval.
 ```
-*Was passiert:* Ruft `bambu_control_print(action="light_on")` (sofort erlaubt), `bambu_capture_camera_snapshot` (`RTSPS :322` beim P2S/X1/H2 bzw. `TLS :6000` beim P1/A1) und `bambu_get_printer_state` auf.
 
-### 11. Laufenden Druck steuern, einzelnes Teil überspringen oder Not-Stopp
+### 8. Multi-Color AMS / AMS 2 Pro Print with Live Spool Matching
 ```text
-Auf der Druckplatte hat sich Teil #202 gelöst — pausiere den Druck sofort und überspringe Objekt 202, damit die restlichen Teile sauber weiterlaufen!
+Load ./logo_badge.3mf (2 colors: Black #202020 and Green #00AE42), match colors against the spools loaded in my AMS / AMS 2 Pro, slice with multi_color_batch including prime tower, and show the AMS slot mapping on the Safety Card for approval.
 ```
-*Oder bei Notfall:*
-```text
-STOPP! Druck sofort abbrechen!
-```
-*Was passiert:* `pause` und `stop` laufen **ohne jede Verzögerung** (`allow`). Aktionen, die Bewegung/Geschwindigkeit wieder aufnehmen (`resume`, `set_speed`, `skip_objects`), verlangen weiterhin deine Bestätigung (`force_ask`).
 
-### 12. Offline-Export für Bambu Studio (`druckdateien/`) & Messwert-Feedback (`gedruckt`)
+### 9. Weatherproof High-Temp Outdoor Enclosure in ASA / ABS
 ```text
-Prüfe und slice ./gehaeuse.stl für meinen Bambu Lab P2S in PLA, aber drucke noch nicht — exportiere die geprüfte .gcode.3mf samt .stl als P007_v1 in druckdateien/, damit ich sie in Bambu Studio öffnen kann.
+Design a weatherproof outdoor sensor enclosure (50 × 40 × 22 mm, 2.4 mm walls, screw bosses), slice it with high_temp_engineering in Bambu ASA including an 8 mm auto-brim, and verify that my configured printer has an enclosed chamber.
 ```
-*Nach dem echten Druck:*
+
+### 10. Live Wi-Fi Camera Snapshot & Print Telemetry in Chat
+```text
+Turn on my Bambu Lab printer's chamber light, capture a live camera snapshot of the build plate into chat, and report print progress, current layer, remaining time, temperatures, and any HMS warnings.
+```
+
+### 11. Mid-Print Object Skip or Zero-Delay Emergency Stop
+```text
+Part #202 detached from the build plate — pause the print immediately and skip object 202 so the remaining parts finish cleanly!
+```
+*Or emergency halt:*
+```text
+STOP! Abort the print immediately!
+```
+
+### 12. Air-Gap Export for Bambu Studio (`druckdateien/`) & Empirical Calibration (`gedruckt`)
+```text
+Verify and slice ./enclosure.stl for my Bambu Lab P2S in PLA without printing — export the verified .gcode.3mf and .stl as P007_v1 into druckdateien/ so I can open it in Bambu Studio.
+```
+*After printing physically:*
 ```text
 gedruckt P007 ok 41g 1h50
 ```
-*(oder bei einem Fehldruck: `gedruckt P007 fehl 41g 1h50`)*
-*Was passiert:* Legt `druckdateien/P007_v1.gcode.3mf` + `P007_v1.stl` ab (auf Wunsch auch direkter Upload nach Google Drive) und speichert die real gemessenen Werte in `${PLUGIN_DATA}/print_history.jsonl`, um künftige Gewichts- und Zeitschätzungen automatisch zu kalibrieren.
 
 ---
 
-## 5. Unterstützte Bambu Lab Flotte (9 Modelle) & 8 Slicer-Archetypen
+## 5. Supported Bambu Lab Fleet (9 Models) & 8 Slicer Archetypes
 
-### Drucker-Flotte
+### Printer Fleet Matrix
 
-| Druckermodell | `model_id` | Bauraum (`X × Y × Z mm`) | Düsen (`mm`) | Standard-Platte | Protokoll & WLAN-Kamera |
+| Printer Model | `model_id` | Build Volume (`X × Y × Z mm`) | Nozzles (`mm`) | Default Plate | Dispatch & Wi-Fi Camera |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`Bambu Lab P2S`** *(Standard)* | `N7` | `256 × 256 × 256` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `ftp:///cache/` + `ams_mapping2`, RTSPS `:322` |
+| **`Bambu Lab P2S`** *(Default)* | `N7` | `256 × 256 × 256` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `ftp:///cache/` + `ams_mapping2`, RTSPS `:322` |
 | `Bambu Lab X1 Carbon` (`X1C`) | `BL-P001` | `256 × 256 × 256` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `file:///sdcard/cache/` + `ams_mapping`, RTSPS `:322` |
 | `Bambu Lab X1E` | `C13` | `256 × 256 × 256` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `file:///sdcard/cache/` + `ams_mapping`, RTSPS `:322` |
 | `Bambu Lab P1S` | `C12` | `256 × 256 × 256` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `file:///sdcard/cache/` + `ams_mapping`, TLS `:6000` |
@@ -226,110 +209,97 @@ gedruckt P007 ok 41g 1h50
 | `Bambu Lab H2S` | `O1S` | `340 × 320 × 340` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `ftp:///cache/` + `ams_mapping2`, RTSPS `:322` |
 | `Bambu Lab H2D` | `O1D` | `350 × 320 × 325` | `0.2, 0.4, 0.6, 0.8` | `Textured PEI Plate` | `ftp:///cache/` + `ams_mapping2`, RTSPS `:322` |
 
-*(Unterstützt **AMS / AMS 2 Pro / AMS Lite** mit Slots `0..15` sowie den **externen Spulenhalter** `vt_tray = 254`.)*
+*(Supports **AMS / AMS 2 Pro / AMS Lite** slots `0..15` and **external spool** `vt_tray = 254`.)*
 
-### 8 Slicer-Archetypen (`part_intent`)
+### 8 Slicer Archetypes (`part_intent`)
 
-| `part_intent` | Schicht / Wände / Infill | Besondere Automatik |
+| `part_intent` | Layer / Walls / Infill | Automated Heuristics |
 | :--- | :--- | :--- |
-| `draft` | `0.28 mm` · 2 Wände · 10 % Grid | Schnelle Passform-Prototypen |
-| `standard` | `0.20 mm` · 3 Wände · 15 % Gyroid | Ausgewogener Alltag |
-| `structural` | `0.20 mm` · 5 Wände · 38 % Gyroid | Hohe Festigkeit + `normal(auto)`-Stützen bei Überhängen |
-| `fine_detail` | `0.12 mm` · 3 Wände · 18 % Gyroid | `Arachne`-Wände, langsame Außenwand, `tree(auto)`-Stützen |
-| `flexible_tpu` | `0.20 mm` · 3 Wände · 15 % Gyroid | `Bambu TPU 95A`, `230 °C` / `40 °C`, `3,5 mm³/s`, AMS-Warnung (`use_ams=False`) |
-| `high_temp_engineering` | `0.20 mm` · 4 Wände · 25 % Gyroid | `Bambu ASA`, `260 °C` / `95 °C`, `8 mm` Auto-Brim, Gehäuseschutz |
-| `watertight_container` | `0.16 mm` · 4 Wände · 20 % Gyroid | 6 Top/Bottom-Schichten, `random` Seam für dichte Gefäße |
-| `multi_color_batch` | `0.20 mm` · mehrere Extruder | Prime Tower aktiviert, automatische Farbslot-Prüfung |
+| `draft` | `0.28 mm` · 2 walls · 10 % Grid | Fast fit-check prototypes |
+| `standard` | `0.20 mm` · 3 walls · 15 % Gyroid | Balanced everyday parts |
+| `structural` | `0.20 mm` · 5 walls · 38 % Gyroid | High strength + `normal(auto)` supports on overhangs |
+| `fine_detail` | `0.12 mm` · 3 walls · 18 % Gyroid | `Arachne` walls, slow outer perimeter, `tree(auto)` supports |
+| `flexible_tpu` | `0.20 mm` · 3 walls · 15 % Gyroid | `Bambu TPU 95A`, `230 °C` / `40 °C`, `3.5 mm³/s` max volumetric flow, AMS guard (`use_ams=False`) |
+| `high_temp_engineering` | `0.20 mm` · 4 walls · 25 % Gyroid | `Bambu ASA`, `260 °C` / `95 °C`, `8 mm` outer auto-brim, enclosure enforcement |
+| `watertight_container` | `0.16 mm` · 4 walls · 20 % Gyroid | 6 top/bottom shells, `random` seam for pressure/liquid vessels |
+| `multi_color_batch` | `0.20 mm` · multi-extruder | Prime tower enabled, live AMS color/material pre-flight check |
 
 ---
 
-## 6. Verbindungsmodi, `${PLUGIN_DATA}`-Struktur & 14 MCP-Tools
+## 6. Transport Modes, `${PLUGIN_DATA}` Layout & All 14 MCP Tools
 
-### Verbindungsmodi (`transport_mode`)
+### Transport Modes (`transport_mode`)
 
-1. **`offline_3mf` (Standard — Air-Gap / Bambu Studio Übergabe)**: Kein Netzwerkverkehr zum Drucker; exportiert geprüfte `<part_id>_v<version>.gcode.3mf` + `.stl` nach `${PLUGIN_DATA}/druckdateien/` (optional mit Google-Drive-Upload).
-2. **`lan_direct` (Direkt über Heim-WLAN)**: Implicit FTPS (`:990`), TLS MQTT (`:8883`), Kamera (`RTSPS :322` / `TLS :6000`) und UDP-SSDP-Auto-Discovery (`2021`/`1900`).
-3. **`local_bridge` (Remote-Cloud-Chat → Heim-WLAN-Relay)**: Zero-Dependency-Relay auf einem Rechner/Raspberry Pi im Heim-WLAN starten und über Tailscale/Cloudflare/SSH absichern:
+1. **`offline_3mf` (Default — Air-Gap / Bambu Studio Handoff)**: Zero network traffic to the printer; exports verified `<part_id>_v<version>.gcode.3mf` + `.stl` into `${PLUGIN_DATA}/druckdateien/` (with optional Google Drive upload).
+2. **`lan_direct` (Direct Home/Office Wi-Fi)**: Implicit FTPS (`:990`), TLS MQTT (`:8883`), live camera (`RTSPS :322` / `TLS :6000`), UDP SSDP discovery (`2021`/`1990`) + TLS `:8883` certificate discovery, and seamless Access Code hot-rotation.
+3. **`local_bridge` (Remote Cloud Chat → Home Wi-Fi Relay)**: Pure-stdlib zero-dependency HTTP relay run on a home computer/Raspberry Pi and exposed over Tailscale/Cloudflare/SSH:
    ```bash
    export BAMBU_BRIDGE_TOKEN="$(openssl rand -hex 24)"
-   export BAMBU_LAN_ACCESS_CODE="<8-stelliger-Code-vom-Display>"
+   export BAMBU_LAN_ACCESS_CODE="<8-char-code-from-touchscreen>"
    python3 -B ~/.gemini/config/plugins/bambu-lab/skills/bambu-printer-connect/scripts/bambu_local_bridge.py \
      --host 127.0.0.1 --port 18880 \
      --printer-ip <PRINTER_LAN_IP> \
      --serial <PRINTER_SERIAL> \
      --printer-model "Bambu Lab P2S"
    ```
-4. **`cloud_readonly`**: Reine Lese-Telemetrie ohne Heiz- oder Bewegungsbefehle.
+4. **`cloud_readonly`**: Read-only status telemetry with zero heating or motion commands.
 
-### Unveränderliches `${PLUGIN_ROOT}` vs. beschreibbares `${PLUGIN_DATA}`
+### Immutable `${PLUGIN_ROOT}` vs. Writable `${PLUGIN_DATA}`
 
-`${PLUGIN_ROOT}` (`~/.gemini/config/plugins/bambu-lab`) bleibt **zu 100 % schreibgeschützt und frei von `__pycache__` / `.pyc`**. Sämtliche Laufzeitdaten liegen ausschließlich unter `${PLUGIN_DATA}` (Standard: `~/.local/share/antigravity-bambu-lab`):
+`${PLUGIN_ROOT}` (`~/.gemini/config/plugins/bambu-lab`) remains **100% read-only and free of `__pycache__` / `.pyc`**. All mutable state resides under `${PLUGIN_DATA}` (default: `~/.local/share/antigravity-bambu-lab`):
 
 ```text
 ~/.local/share/antigravity-bambu-lab/   # ${PLUGIN_DATA}
-├── venv/                               # Isolierte Python-3.12-Umgebung (build123d, cadquery, trimesh, ...)
-├── bin/                                # Optionale AppImages / CLI-Binaries
-├── secrets/                            # 0700-Ordner mit 0600 Fernet-verschlüsselten Zugangsdaten
-├── receipts/                           # Kryptografische <slice_sha256>.json ForensicSliceReceipts
-├── work/                               # Temporäre CAD-, Blender-, Slicer- und Kamera-Dateien
-├── druckdateien/                       # Air-Gap / Bambu-Studio <ID>_v<n>.gcode.3mf + .stl Exporte
-├── printers.json                       # 0600 Druckerprofile (niemals Klartext-Secrets)
-└── print_history.jsonl                 # Empirisches gedruckt ok/fehl Kalibrierungs-Log
+├── venv/                               # Isolated Python 3.12 runtime (build123d, cadquery, trimesh, ...)
+├── bin/                                # Optional AppImages / CLI binaries
+├── secrets/                            # 0700 directory with 0600 Fernet-encrypted credentials
+├── receipts/                           # Cryptographic <slice_sha256>.json ForensicSliceReceipts
+├── work/                               # Temporary CAD, Blender, slicer, HTML & camera scratch files
+├── druckdateien/                       # Air-Gap / Bambu Studio <ID>_v<n>.gcode.3mf + .stl exports
+├── printers.json                       # 0600 printer profiles (zero plaintext secrets)
+└── print_history.jsonl                 # Empirical gedruckt ok/fehl calibration log
 ```
 
-### Alle 14 MCP-Tools (inkl. deterministischem `--cli`-Modus)
+### All 14 Canonical MCP Tools (`stdio` + `--cli`)
 
-| Tool | Zweck |
+| Tool | Purpose |
 | :--- | :--- |
-| `bambu_setup_environment` | `${PLUGIN_DATA}` anlegen, optional `${PLUGIN_DATA}/venv` installieren, Binaries & 9 Flottenmodelle melden. |
-| `bambu_configure_printer` | Reduziertes Druckerprofil speichern (`lan_direct`, `local_bridge`, `offline_3mf`, `cloud_readonly`) & Secrets verschlüsseln. |
-| `bambu_discover_printers` | Bambu Lab Drucker automatisch im Heim-WLAN per UDP SSDP (`2021`/`1900`) finden. |
-| `bambu_get_printer_state` | Live-Temperaturen, Fortschritt, Developer-Mode-Status, AMS-/Spulen-Slots & dekodierte 64-Bit-HMS-Fehler abfragen. |
-| `bambu_capture_camera_snapshot` | Aktuelles JPEG-Druckbettbild per WLAN (`RTSPS :322` oder `TLS :6000`) aufnehmen. |
-| `bambu_generate_parametric_cad` | Maßhaltige CAD-Teile in `mm` (`Z_min = 0`) per `build123d`, `cadquery`, `openscad` oder `freecad` erzeugen. |
-| `bambu_blender_headless_build` | Headless `blender -b --factory-startup` mit `mm`-Skalierung & `bmesh`-Manifold-Reparatur ausführen. |
-| `bambu_ingest_and_verify_model` | 11 Formate normalisieren, 10-Pkt-QA + Auto-Orient/Repair + Packing ausführen & 6-Panel-PNG rendern. |
-| `bambu_auto_slice_and_audit` | 3-Schicht-BBL-Profile abflachen, 8-Intent- & Support-Heuristik anwenden, slicen & `slice_sha256` zertifizieren. |
-| `bambu_render_ui_preview` | Zero-CDN CSP-konformes HTML (`plate_viewer_3d` oder `safety_approval_card`, `<= 420px`) erzeugen. |
-| `bambu_start_print` | Nach menschlicher Freigabe (`human_confirmed=True` + Hook `force_ask`) prüfen, hochladen & drucken. |
-| `bambu_control_print` | QoS-1-Steuerung: `pause`, `resume`, `stop`, `set_speed` (`1..4`), `light_on`, `light_off`, `skip_objects`. |
-| `bambu_export_offline_3mf` | `<part_id>_v<version>.gcode.3mf` + `.stl` nach `druckdateien/` exportieren (optional nach Google Drive). |
-| `bambu_record_print_outcome` | `gedruckt ok/fehl <gewicht> <zeit>` protokollieren, Schätzungen kalibrieren & Fehlerlösungen vorschlagen. |
-
-```bash
-# Beispiel für direkten Terminal-Aufruf (--cli):
-python3 -B ~/.gemini/config/plugins/bambu-lab/scripts/bambu_mcp_server.py \
-  --cli bambu_setup_environment \
-  --args-json '{"install_missing_python_deps": false}'
-```
+| `bambu_setup_environment` | Initialize `${PLUGIN_DATA}`, optionally provision `${PLUGIN_DATA}/venv`, report `plugin_version`, binaries & 9 fleet specs. |
+| `bambu_configure_printer` | Save redacted printer profile (`lan_direct`, `local_bridge`, `offline_3mf`, `cloud_readonly`), encrypt or rotate (`rotate_access_code`) secrets. |
+| `bambu_discover_printers` | Auto-discover Bambu Lab printers on Wi-Fi/LAN via UDP SSDP (`2021`/`1990`) + TLS `:8883` Bambu X.509 probe. |
+| `bambu_get_printer_state` | Query live temperatures, progress, Developer Mode readiness, AMS/external spool slots & decoded 64-bit HMS faults. |
+| `bambu_capture_camera_snapshot` | Capture live build-plate JPEG snapshot over Wi-Fi (`RTSPS :322` or `TLS :6000`). |
+| `bambu_generate_parametric_cad` | Build precision B-Rep CAD parts in `mm` (`Z_min = 0`) via `build123d`, `cadquery`, `openscad`, or `freecad`. |
+| `bambu_blender_headless_build` | Run headless `blender -b --factory-startup` with millimeter scaling & `bmesh` manifold repair. |
+| `bambu_ingest_and_verify_model` | Normalize 11 3D formats, run 10-point printability QA + auto-orient/repair + bed packing & render 6-panel PNG. |
+| `bambu_auto_slice_and_audit` | Flatten 3-layer BBL + local Bambu Studio profiles, apply 8-intent & support rules, slice & seal `slice_sha256`. |
+| `bambu_render_ui_preview` | Render zero-CDN CSP-compliant HTML (`plate_viewer_3d` or `safety_approval_card`, `<= 420px`, `EN / DE`). |
+| `bambu_start_print` | Verify human approval (`human_confirmed=True` + `PreToolUse` `force_ask`), upload via FTPS & start MQTT job. |
+| `bambu_control_print` | QoS-1 print control: `pause`, `resume`, `stop`, `set_speed` (`1..4`), `light_on`, `light_off`, `skip_objects`. |
+| `bambu_export_offline_3mf` | Export `<part_id>_v<version>.gcode.3mf` + `.stl` into `druckdateien/` (with optional Google Drive upload). |
+| `bambu_record_print_outcome` | Log `gedruckt ok/fehl <weight> <duration>`, update calibration multipliers & return failure remediation. |
 
 ---
 
-## 7. English Quickstart & Safety Summary, Troubleshooting, Uninstall & License
-
-### English Quickstart (Local Antigravity Desktop App)
-
-1. **Install globally**: `bash plugins/bambu-lab/scripts/install_global.sh --verify` *(add `--bootstrap` to pre-install `${PLUGIN_DATA}/venv` immediately; without `--bootstrap`, the first chat call bootstraps it automatically with zero restart)*.
-2. **Approve plugin & connect over Wi-Fi**: Under **Settings → General → Interface Layout → Software Engineering** enable **Bambu Lab 3D Print Studio** (`Plugins → Installed`). For direct Wi-Fi printing, enable **Settings → WLAN → LAN Only Mode: ON** and **Developer Mode: ON** (plus **LAN Mode Liveview: ON** for live camera snapshots) on the printer touchscreen, then ask in chat: *"Find my Bambu Lab printer on Wi-Fi and connect it!"* (`bambu_discover_printers` + zero-leak `<credential-card>`). Or keep `offline_3mf` to export verified `.gcode.3mf` files for local **Bambu Studio**.
-3. **Mandatory Human Approval**: The agent always stops after slicing to display the **3D Build-Plate Viewer**, **Pre-Flight Safety Approval Card**, and optional **camera snapshot** in chat. Only after explicit human confirmation in chat does it invoke `bambu_start_print`, which is gated by `hooks.json` (`scripts/pre_print_safety_hook.py`) verifying the cryptographic `slice_sha256` receipt and forcing an uncacheable native Antigravity App **`force_ask`** confirmation dialog before heating or motion.
+## 7. Troubleshooting, Clean Uninstall & License
 
 ### Troubleshooting
 
-- **`MISSING_RUNTIME_DEPENDENCIES`**: Im Chat `bambu_setup_environment(install_missing_python_deps=True)` ausführen oder im Terminal `bash plugins/bambu-lab/scripts/install_global.sh --bootstrap-venv --verify` starten.
-- **FTPS `550` oder `DEVELOPER_MODE_REQUIRED` (P2S / neue Firmware)**: Am Drucker-Touchscreen unter **Settings → WLAN** sowohl **LAN Only Mode** als auch **Developer Mode** einschalten.
-- **Keine Kamera im Chat**: Am Drucker **Settings → General → LAN Mode Liveview: ON** prüfen und sicherstellen, dass PC und Drucker im selben WLAN (oder über `local_bridge`) erreichbar sind.
-- **TPU mit `use_ams=True`**: Weiches TPU (`95A`/`85A`) nicht ins Standard-AMS einlegen — Rolle an den externen Spulenhalter hängen (`vt_tray = 254`) und `use_ams=False` nutzen.
-- **Druck startet nicht automatisch**: Das ist Absicht! Erst die Vorschau im Chat bestätigen und anschließend im nativen Antigravity-App-Dialog (`force_ask`) auf **Erlauben** klicken.
+- **`MISSING_RUNTIME_DEPENDENCIES`**: Run `bambu_setup_environment(install_missing_python_deps=True)` in chat or `bash plugins/bambu-lab/scripts/install_global.sh --bootstrap-venv --verify` in terminal.
+- **FTPS `550` or `DEVELOPER_MODE_REQUIRED` (P2S / Authorization-Control Firmware)**: On the printer touchscreen, enable both **LAN Only Mode** and **Developer Mode** under **Settings → LAN Only / WLAN**.
+- **`MQTT_AUTH_FAILED` / `FTPS_AUTH_FAILED` after regenerating the Access Code on the printer**: Enter the new 8-character code in `<credential-card>` or invoke `bambu_configure_printer(rotate_access_code=True)` — the encrypted vault updates automatically.
+- **No camera image in chat**: Ensure **Settings → General / LAN Only → LAN Mode Liveview: ON** is enabled on the printer touchscreen.
+- **TPU with `use_ams=True`**: Do not load soft `95A`/`85A` TPU into a standard AMS — feed from the external spool holder (`vt_tray = 254`, `use_ams=False`).
 
-### Saubere Deinstallation
+### Clean Uninstall
 
 ```bash
 rm -rf ~/.gemini/config/plugins/bambu-lab
-# Optional: gecachte venv, verschlüsselte Secrets, Receipts und Exporte entfernen:
+# Optional: remove cached runtime venv, encrypted secrets, slice receipts, and exports:
 rm -rf ~/.local/share/antigravity-bambu-lab
 ```
 
-### Lizenz & Open-Source-Hinweise
+### License & Third-Party Notices
 
-Veröffentlicht als Open Source unter der **[MIT License](./LICENSE)** — **Copyright (c) 2026 Stefan Rohringer**.
-Drittanbieter-Lizenzen, AGPL-3.0-Prozessgrenzen (Bambu Studio / OrcaSlicer) und Markenhinweise sind in [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md) dokumentiert.
+Released as Open Source under the **[MIT License](./LICENSE)** — **Copyright (c) 2026 Stefan Rohringer**.  
+Third-party SPDX licenses, Bambu Studio / OrcaSlicer `AGPL-3.0` clean-process boundaries, and trademark notices are documented in [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md).

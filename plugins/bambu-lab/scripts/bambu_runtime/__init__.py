@@ -3,7 +3,30 @@
 from __future__ import annotations
 
 import importlib
+import json
+from pathlib import Path
 from typing import Any
+
+
+def _resolve_runtime_version() -> str:
+    plugin_root = Path(__file__).resolve().parents[2]
+    ver_file = plugin_root / "VERSION"
+    if ver_file.is_file():
+        txt = ver_file.read_text(encoding="utf-8").strip()
+        if txt:
+            return txt
+    manifest = plugin_root / "plugin.json"
+    if manifest.is_file():
+        try:
+            ver = json.loads(manifest.read_text(encoding="utf-8")).get("version")
+            if isinstance(ver, str) and ver.strip():
+                return ver.strip()
+        except Exception:
+            pass
+    return "1.0.0"
+
+
+__version__: str = _resolve_runtime_version()
 
 _ENV_BOOTSTRAP_EXPORTS: tuple[str, ...] = (
     "EXCLUDED_PIP_PACKAGES",

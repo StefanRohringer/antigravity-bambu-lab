@@ -143,12 +143,16 @@ def test_m5_cli_ui_xss_csp_secret_hygiene_and_end_to_end_dispatch(tmp_path: Path
         ui_card = assert_cli_ok(
             run_cli_tool(
                 "bambu_render_ui_preview",
-                {"mode": "safety_approval_card", "slice_sha256": sha, "printer_id": "default"},
+                {"mode": "safety_approval_card", "slice_sha256": sha, "printer_id": "default", "language": "de"},
                 data_dir=data_dir,
                 env_overrides=env_ov,
             )
         )
+        assert ui_card["language"] == "de"
         html_card = Path(ui_card["html_path"]).read_text(encoding="utf-8")
+        assert '<html lang="de">' in html_card
+        assert 'id="btn-lang"' in html_card
+        assert "STUFE 2 · SLICER-" in html_card
         assert "data:image/png;base64," in html_card
         assert_no_secret_leak(html_card, [secret], context="safety_approval_card HTML")
         ext_urls_card = re.findall(r"https?://[^\s\"'<>]+", html_card)
@@ -169,6 +173,9 @@ def test_m5_skills_frontmatter_and_install_global_sh(tmp_path: Path) -> None:
         assert "description:" in front
         assert len(body) > 350
 
+    ver_out = run_install_global(["--version"])
+    assert ver_out.returncode == 0 and ver_out.stdout.strip() == "bambu-lab 1.0.0"
+
     bad_flag = run_install_global(["--unknown-flag"])
     assert bad_flag.returncode != 0
     missing_arg = run_install_global(["--target-dir"])
@@ -181,11 +188,14 @@ def test_m5_skills_frontmatter_and_install_global_sh(tmp_path: Path) -> None:
 
     real1 = run_install_global(["--target-dir", str(install_dir)])
     assert real1.returncode == 0
-    real2 = run_install_global(["--target-dir", str(install_dir)])
+    real2 = run_install_global(["--target-dir", str(install_dir), "--verify"])
     assert real2.returncode == 0
 
     assert (install_dir / "plugin.json").is_file()
     assert (install_dir / "hooks.json").is_file()
+    assert (install_dir / "VERSION").read_text(encoding="utf-8").strip() == "1.0.0"
+    assert (install_dir / "README.md").is_file()
+    assert (install_dir / "README.de.md").is_file()
     assert not list(install_dir.rglob("__pycache__"))
     assert not list(install_dir.rglob("*.pyc"))
     assert not (install_dir / "secrets").exists()
@@ -197,6 +207,7 @@ def test_m5_skills_frontmatter_and_install_global_sh(tmp_path: Path) -> None:
 
     res = assert_cli_ok(run_cli_tool("bambu_setup_environment", {}, data_dir=ext_data, script_path=installed_mcp))
     assert res["ready"] is True
+    assert res["plugin_version"] == "1.0.0"
 
     rc, hook_doc, _, _ = run_safety_hook(
         {"toolCall": {"name": "bambu_control_print", "args": {"action": "stop"}}},

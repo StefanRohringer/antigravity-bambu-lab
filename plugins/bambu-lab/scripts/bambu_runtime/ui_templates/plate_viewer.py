@@ -254,10 +254,12 @@ def render_plate_viewer_3d_html(
     *,
     model_artifact_json: dict[str, Any] | None = None,
     slice_sha256: str | None = None,
+    language: str = "en",
     data_dir: str | Path | None = None,
     allow_demo_fallback: bool = False,
 ) -> dict[str, Any]:
-    """Render zero-CDN interactive 3D Build-Plate Viewer HTML (`<= 420px`) from artifact JSON or `slice_sha256`."""
+    """Render zero-CDN interactive 3D Build-Plate Viewer HTML (`<= 420px`, EN/DE) from artifact JSON or `slice_sha256`."""
+    lang_norm = "de" if isinstance(language, str) and language.strip().lower().startswith("de") else "en"
     part_name = "3D Build Plate Preview"
     printer_model = "Bambu Lab P2S"
     quantity = 1
@@ -267,8 +269,11 @@ def render_plate_viewer_3d_html(
     overhang_ratio = 0.0
     viewer_b64 = ""
     stage_badge = "STAGE 1 · 3D DESIGN GATE"
+    stage_badge_de = "STUFE 1 · 3D-DESIGN-FREIGABE"
     supports_badge = "Supports: Auto"
+    supports_badge_de = "Stützen: Auto"
     brim_badge = "Brim: Auto"
+    brim_badge_de = "Brim: Auto"
     toolpaths: list[list[float | int]] = []
     layer_count = 0
 
@@ -286,7 +291,9 @@ def render_plate_viewer_3d_html(
             bbox_mm = [round(float(x), 2) for x in art.printability.bbox_mm]
             overhang_ratio = round(float(art.printability.overhang_area_ratio), 3)
             supports_badge = "Supports: Recommended" if art.printability.recommended_supports else "Supports: Not Needed"
+            supports_badge_de = "Stützen: Empfohlen" if art.printability.recommended_supports else "Stützen: Nicht nötig"
             brim_badge = "Brim: Recommended" if art.printability.recommended_brim else "Brim: Optional"
+            brim_badge_de = "Brim: Empfohlen" if art.printability.recommended_brim else "Brim: Optional"
             viewer_b64 = art.viewer_mesh_b64
             if not viewer_b64 and art.canonical_stl_path and Path(art.canonical_stl_path).is_file():
                 m = _load_stl_trimesh(Path(art.canonical_stl_path))
@@ -300,7 +307,9 @@ def render_plate_viewer_3d_html(
             watertight = bool(pr.get("watertight", True))
             passed_qa = bool(pr.get("passed", True))
             supports_badge = "Supports: Recommended" if pr.get("recommended_supports") else "Supports: Not Needed"
+            supports_badge_de = "Stützen: Empfohlen" if pr.get("recommended_supports") else "Stützen: Nicht nötig"
             brim_badge = "Brim: Recommended" if pr.get("recommended_brim") else "Brim: Optional"
+            brim_badge_de = "Brim: Empfohlen" if pr.get("recommended_brim") else "Brim: Optional"
             if isinstance(pr.get("bbox_mm"), (list, tuple)) and len(pr["bbox_mm"]) == 3:
                 bbox_mm = [round(float(x), 2) for x in pr["bbox_mm"]]
             if not viewer_b64:
@@ -311,12 +320,15 @@ def render_plate_viewer_3d_html(
     elif slice_sha256 is not None and str(slice_sha256).strip():
         receipt = load_verified_receipt(slice_sha256, data_dir=data_dir)
         stage_badge = "STAGE 2 · SLICED PLATE"
+        stage_badge_de = "STUFE 2 · GESLICTE PLATTE"
         gcode_path = Path(receipt.gcode_3mf_path)
         part_name = gcode_path.name
         printer_model = receipt.printer_model
         bbox_mm = [round(float(x), 2) for x in receipt.bbox_mm]
         supports_badge = "Supports: ON" if receipt.support_used else "Supports: OFF"
+        supports_badge_de = "Stützen: EIN" if receipt.support_used else "Stützen: AUS"
         brim_badge = "Brim: ON" if receipt.brim_used else "Brim: OFF"
+        brim_badge_de = "Brim: EIN" if receipt.brim_used else "Brim: AUS"
         parts_3mf, _ = read_3mf_parts(gcode_path)
         comb = trimesh.util.concatenate([p.mesh for p in parts_3mf])
         quantity = len(parts_3mf)
@@ -349,6 +361,7 @@ def render_plate_viewer_3d_html(
     dims_label = f"{bbox_mm[0]:.1f} × {bbox_mm[1]:.1f} × {bbox_mm[2]:.1f} mm"
     bed_label = f"{bed_dims[0]:.0f}×{bed_dims[1]:.0f}×{bed_dims[2]:.0f} mm"
     badge_txt = "Manifold OK" if (watertight and passed_qa) else ("Check DFM" if watertight else "Repaired / Open")
+    badge_txt_de = "Wasserdicht OK" if (watertight and passed_qa) else ("DFM prüfen" if watertight else "Repariert / Offen")
 
     viewer_state = redact_secrets(
         {
@@ -361,6 +374,7 @@ def render_plate_viewer_3d_html(
             "printerModel": str(canonical_printer),
             "toolpaths": toolpaths,
             "layerCount": layer_count,
+            "lang": lang_norm,
         },
         data_dir=data_dir,
     )
@@ -373,8 +387,8 @@ def render_plate_viewer_3d_html(
     )
     legend_badge_html = (
         '<span id="gcode-legend" class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] font-mono">'
-        '<span style="color:#ff7832">&#9632;</span>Wall '
-        '<span style="color:#22c55e">&#9632;</span>Support '
+        '<span style="color:#ff7832">&#9632;</span><span data-en="Wall " data-de="Wand ">Wall </span>'
+        '<span style="color:#22c55e">&#9632;</span><span data-en="Support " data-de="Stützen ">Support </span>'
         '<span style="color:#06b6d4">&#9632;</span>Brim '
         '<span style="color:#ef4444">&#9632;</span>Infill'
         "</span>"
@@ -382,15 +396,15 @@ def render_plate_viewer_3d_html(
         else ""
     )
     layer_slider_html = (
-        f'<label class="flex items-center gap-1.5 font-mono text-xs">Layer '
+        f'<label class="flex items-center gap-1.5 font-mono text-xs"><span data-en="Layer" data-de="Schicht">Layer</span> '
         f'<input type="range" id="layer-slider" min="1" max="{max(1, layer_count)}" value="{max(1, layer_count)}" class="w-24 accent-[var(--primary)]" />'
         f'<span id="layer-val" class="tabular-nums">{layer_count}/{layer_count}</span></label>'
         if toolpaths and layer_count > 0
-        else '<span>Drag to orbit · Scroll to zoom · Overhang highlights &gt;45° faces</span>'
+        else '<span data-en="Drag to orbit · Scroll to zoom · Overhang highlights >45° faces" data-de="Ziehen zum Drehen · Scrollen zum Zoomen · Überhang markiert >45°-Flächen">Drag to orbit · Scroll to zoom · Overhang highlights &gt;45° faces</span>'
     )
 
     html_doc = f"""<!DOCTYPE html>
-<html lang="en">
+<html lang="{lang_norm}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -400,26 +414,27 @@ def render_plate_viewer_3d_html(
   <div class="py-1.5 space-y-2 min-w-0" style="max-height: 416px; overflow: hidden;">
     <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[var(--card-border)] text-xs">
       <div class="flex items-center gap-1.5 min-w-0 truncate">
-        <span class="px-1.5 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] font-semibold">{html.escape(stage_badge)}</span>
+        <span class="px-1.5 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] font-semibold" data-en="{html.escape(stage_badge)}" data-de="{html.escape(stage_badge_de)}">{html.escape(stage_badge)}</span>
         <span class="font-semibold truncate" id="part-title">{safe_part}</span>
         <span class="text-[var(--muted-foreground)] font-mono">×{quantity}</span>
-        <span class="px-1.5 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] text-[var(--success)] font-mono">{html.escape(badge_txt)}</span>
+        <span class="px-1.5 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] text-[var(--success)] font-mono" data-en="{html.escape(badge_txt)}" data-de="{html.escape(badge_txt_de)}">{html.escape(badge_txt)}</span>
       </div>
       <div class="flex items-center gap-1 overflow-x-auto whitespace-nowrap" role="toolbar" aria-label="3D View Controls">
         <button type="button" data-view="iso" class="view-btn px-2 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] font-medium">Iso</button>
-        <button type="button" data-view="top" class="view-btn px-2 py-0.5 rounded border border-[var(--card-border)]">Top</button>
-        <button type="button" data-view="front" class="view-btn px-2 py-0.5 rounded border border-[var(--card-border)]">Front</button>
-        <button type="button" data-toggle="overhang" id="btn-overhang" class="px-2 py-0.5 rounded border border-[var(--card-border)]">Overhang</button>
-        <button type="button" data-toggle="wireframe" id="btn-wire" class="px-2 py-0.5 rounded border border-[var(--card-border)]">Wireframe</button>
+        <button type="button" data-view="top" class="view-btn px-2 py-0.5 rounded border border-[var(--card-border)]" data-en="Top" data-de="Oben">Top</button>
+        <button type="button" data-view="front" class="view-btn px-2 py-0.5 rounded border border-[var(--card-border)]" data-en="Front" data-de="Vorne">Front</button>
+        <button type="button" data-toggle="overhang" id="btn-overhang" class="px-2 py-0.5 rounded border border-[var(--card-border)]" data-en="Overhang" data-de="Überhang">Overhang</button>
+        <button type="button" data-toggle="wireframe" id="btn-wire" class="px-2 py-0.5 rounded border border-[var(--card-border)]" data-en="Wireframe" data-de="Gitter">Wireframe</button>
         {toolpath_btn_html}
+        <button type="button" id="btn-lang" class="px-1.5 py-0.5 rounded border border-[var(--card-border)] font-mono" title="Switch EN / DE">DE</button>
       </div>
     </div>
 
     <div class="relative w-full rounded border border-[var(--card-border)] bg-[var(--card)] overflow-hidden" style="height: 280px;">
       <canvas id="plate-canvas" width="720" height="280" class="w-full block cursor-grab" style="height: 280px;"></canvas>
       <div class="absolute top-1.5 left-2 right-2 flex flex-wrap items-center gap-1.5 pointer-events-none text-xs">
-        <span class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] font-mono">{html.escape(supports_badge)}</span>
-        <span class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] font-mono">{html.escape(brim_badge)}</span>
+        <span class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] font-mono" data-en="{html.escape(supports_badge)}" data-de="{html.escape(supports_badge_de)}">{html.escape(supports_badge)}</span>
+        <span class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] font-mono" data-en="{html.escape(brim_badge)}" data-de="{html.escape(brim_badge_de)}">{html.escape(brim_badge)}</span>
         {legend_badge_html}
       </div>
       <div class="absolute bottom-1.5 left-2 right-2 flex flex-wrap items-center justify-between gap-2 pointer-events-none text-xs">
@@ -437,6 +452,7 @@ def render_plate_viewer_3d_html(
   <script>
   (function() {{
     let STATE = {state_json};
+    let curLang = STATE.lang === "de" ? "de" : "en";
     const canvas = document.getElementById("plate-canvas");
     const ctx = canvas.getContext("2d");
     const triReadout = document.getElementById("tri-readout");
@@ -723,6 +739,21 @@ def render_plate_viewer_3d_html(
       }});
     }}
 
+    function applyLang(lang) {{
+      curLang = lang;
+      document.documentElement.lang = lang;
+      document.querySelectorAll("[data-en]").forEach((el) => {{
+        const txt = el.getAttribute(lang === "de" ? "data-de" : "data-en");
+        if (txt !== null) el.textContent = txt;
+      }});
+      const btn = document.getElementById("btn-lang");
+      if (btn) btn.textContent = lang === "de" ? "EN" : "DE";
+    }}
+    const btnLang = document.getElementById("btn-lang");
+    if (btnLang) {{
+      btnLang.addEventListener("click", () => applyLang(curLang === "de" ? "en" : "de"));
+    }}
+
     window.addEventListener("resize", draw);
     window.addEventListener("themechange", draw);
     window.addEventListener("message", (ev) => {{
@@ -736,6 +767,7 @@ def render_plate_viewer_3d_html(
       }}
     }});
 
+    if (curLang === "de") applyLang("de");
     reloadMesh();
   }})();
   </script>
@@ -746,6 +778,7 @@ def render_plate_viewer_3d_html(
     return {
         "mode": "plate_viewer_3d",
         "html": html_doc,
+        "language": lang_norm,
         "part_name": str(redact_secrets(part_name, data_dir=data_dir)),
         "printer_model": str(redact_secrets(canonical_printer, data_dir=data_dir)),
         "bbox_mm": bbox_mm,

@@ -43,12 +43,16 @@ def test_plugin_json_schema_and_required_fields() -> None:
     assert manifest["$schema"] == "https://antigravity.google/schemas/v1/plugin.json"
     assert manifest["name"] == "bambu-lab"
     assert isinstance(manifest["displayName"], str) and "Bambu" in manifest["displayName"]
-    assert manifest["version"] == "0.1.0"
+    assert re.fullmatch(r"\d+\.\d+\.\d+", manifest["version"])
+    assert manifest["version"] == "1.0.0"
+    assert (WORKSPACE_ROOT / "VERSION").read_text(encoding="utf-8").strip() == manifest["version"]
+    assert (PLUGIN_ROOT / "VERSION").read_text(encoding="utf-8").strip() == manifest["version"]
+    assert f'version = "{manifest["version"]}"' in (WORKSPACE_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert manifest["category"] == "hardware"
     assert isinstance(manifest["description"], str) and len(manifest["description"]) >= 40
     assert manifest["logo"] == "assets/logo.svg"
     assert (PLUGIN_ROOT / manifest["logo"]).is_file()
-    assert isinstance(manifest["author"], dict) and manifest["author"].get("name")
+    assert isinstance(manifest["author"], dict) and manifest["author"].get("name") == "Stefan Rohringer"
     assert manifest["license"] == "MIT"
     assert manifest["disabled"] is False
     assert isinstance(manifest["keywords"], list) and "bambu-lab" in manifest["keywords"]

@@ -46,10 +46,12 @@ def render_safety_approval_card_html(
     *,
     slice_sha256: str | None,
     printer_id: str = DEFAULT_PRINTER_ID,
+    language: str = "en",
     data_dir: str | Path | None = None,
     allow_demo_fallback: bool = False,
 ) -> dict[str, Any]:
-    """Render zero-CDN Pre-Flight Safety Approval Card HTML (`<= 420px`) with base64 plate thumbnail & checklist."""
+    """Render zero-CDN Pre-Flight Safety Approval Card HTML (`<= 420px`, EN/DE) with base64 plate thumbnail & checklist."""
+    lang_norm = "de" if isinstance(language, str) and language.strip().lower().startswith("de") else "en"
     paths = resolve_plugin_paths(data_dir, initialize=True)
 
     if slice_sha256 is not None and str(slice_sha256).strip():
@@ -124,7 +126,9 @@ def render_safety_approval_card_html(
         return sanitize_display_text(val, data_dir=data_dir)
 
     supports_txt = "ON (Auto/Tree)" if support_used else "OFF (Self-Supporting)"
+    supports_txt_de = "EIN (Auto/Tree)" if support_used else "AUS (Selbsttragend)"
     brim_txt = "ON" if brim_used else "OFF"
+    brim_txt_de = "EIN" if brim_used else "AUS"
 
     card_state = redact_secrets(
         {
@@ -140,6 +144,7 @@ def render_safety_approval_card_html(
             "dimensionsMm": dims_txt,
             "slicer": slicer_used,
             "shaShort": sha_short,
+            "lang": lang_norm,
         },
         data_dir=data_dir,
     )
@@ -152,8 +157,13 @@ def render_safety_approval_card_html(
             'class="w-20 h-20 object-cover rounded border border-[var(--card-border)]" />'
         )
 
+    chk1_en = f"Slicer settings confirmed: Supports ({_esc(supports_txt)}), Brim ({_esc(brim_txt)}), Profile ({_esc(part_intent)}), Filament ({_esc(filament_txt)}) & Temps ({_esc(temp_txt)})"
+    chk1_de = f"Slicer-Einstellungen geprüft: Stützen ({_esc(supports_txt_de)}), Brim ({_esc(brim_txt_de)}), Profil ({_esc(part_intent)}), Filament ({_esc(filament_txt)}) & Temperaturen ({_esc(temp_txt)})"
+    chk2_en = f"Build plate ({_esc(bed_type)}) is completely CLEAR of previous prints & tools"
+    chk2_de = f"Druckplatte ({_esc(bed_type)}) ist komplett FREI von vorherigen Bauteilen & Werkzeugen"
+
     html_doc = f"""<!DOCTYPE html>
-<html lang="en">
+<html lang="{lang_norm}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -163,16 +173,19 @@ def render_safety_approval_card_html(
   <div class="py-1.5 space-y-2 min-w-0" style="max-height: 416px; overflow: hidden;">
     <div class="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-[var(--card-border)] text-xs">
       <div class="flex items-center gap-2 min-w-0">
-        <span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--card-border)] text-[var(--warning)] font-semibold">STAGE 2 · SLICER &amp; SAFETY GATE</span>
+        <span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--card-border)] text-[var(--warning)] font-semibold" data-en="STAGE 2 · SLICER &amp; SAFETY GATE" data-de="STUFE 2 · SLICER- &amp; SICHERHEITS-FREIGABE">STAGE 2 · SLICER &amp; SAFETY GATE</span>
         <span class="font-semibold truncate">{_esc(printer_model)} · {_esc(nozzle_mm)}mm</span>
       </div>
-      <span class="font-mono text-[var(--muted-foreground)]" id="status-pill">{_esc(printer_status_txt)}</span>
+      <div class="flex items-center gap-1.5">
+        <span class="font-mono text-[var(--muted-foreground)]" id="status-pill">{_esc(printer_status_txt)}</span>
+        <button type="button" id="btn-lang" class="px-1.5 py-0.5 rounded border border-[var(--card-border)] font-mono" title="Switch EN / DE">DE</button>
+      </div>
     </div>
 
     <div class="flex flex-wrap items-center gap-1.5 text-xs">
-      <span class="px-1.5 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] font-mono">Supports: <strong>{_esc(supports_txt)}</strong></span>
-      <span class="px-1.5 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] font-mono">Brim: <strong>{_esc(brim_txt)}</strong></span>
-      <span class="px-1.5 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] font-mono">Profile: <strong>{_esc(part_intent)}</strong></span>
+      <span class="px-1.5 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] font-mono"><span data-en="Supports:" data-de="Stützen:">Supports:</span> <strong data-en="{_esc(supports_txt)}" data-de="{_esc(supports_txt_de)}">{_esc(supports_txt)}</strong></span>
+      <span class="px-1.5 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] font-mono">Brim: <strong data-en="{_esc(brim_txt)}" data-de="{_esc(brim_txt_de)}">{_esc(brim_txt)}</strong></span>
+      <span class="px-1.5 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] font-mono"><span data-en="Profile:" data-de="Profil:">Profile:</span> <strong>{_esc(part_intent)}</strong></span>
       <span class="px-1.5 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] font-mono tabular-nums">{_esc(dims_txt)}</span>
       <span class="px-1.5 py-0.5 rounded border border-[var(--card-border)] bg-[var(--card)] font-mono text-[var(--muted-foreground)]">{_esc(slicer_used)}</span>
     </div>
@@ -189,29 +202,29 @@ def render_safety_approval_card_html(
           <div class="font-medium truncate">{_esc(ams_summary_txt)}</div>
         </div>
         <div class="p-1.5 rounded border border-[var(--card-border)] bg-[var(--card)]">
-          <div class="text-[var(--muted-foreground)]">Thermal Targets</div>
+          <div class="text-[var(--muted-foreground)]" data-en="Thermal Targets" data-de="Zieltemperaturen">Thermal Targets</div>
           <div class="font-mono tabular-nums">{_esc(temp_txt)}</div>
         </div>
         <div class="p-1.5 rounded border border-[var(--card-border)] bg-[var(--card)]">
-          <div class="text-[var(--muted-foreground)]">Est. Mass &amp; Time</div>
+          <div class="text-[var(--muted-foreground)]" data-en="Est. Mass &amp; Time" data-de="Gewicht &amp; Druckzeit">Est. Mass &amp; Time</div>
           <div class="font-mono tabular-nums font-semibold">{weight_g:.2f} g · {_esc(duration_txt)}</div>
         </div>
         <div class="p-1.5 rounded border border-[var(--card-border)] bg-[var(--card)]">
-          <div class="text-[var(--muted-foreground)]">Plate &amp; Receipt</div>
+          <div class="text-[var(--muted-foreground)]" data-en="Plate &amp; Receipt" data-de="Druckplatte &amp; Zertifikat">Plate &amp; Receipt</div>
           <div class="font-mono truncate">{_esc(bed_type)} · {_esc(sha_short)}</div>
         </div>
       </div>
     </div>
 
     <div class="pt-1 border-t border-[var(--card-border)] space-y-1 text-xs">
-      <div class="font-semibold text-[var(--foreground)]">Mandatory Human Slicer &amp; Build-Plate Approval Checklist:</div>
+      <div class="font-semibold text-[var(--foreground)]" data-en="Mandatory Human Slicer &amp; Build-Plate Approval Checklist:" data-de="Zwingende Menschliche Slicer- &amp; Druckplatten-Freigabe:">Mandatory Human Slicer &amp; Build-Plate Approval Checklist:</div>
       <label class="flex items-center gap-2 cursor-pointer">
         <input type="checkbox" class="safety-chk accent-[var(--primary)]" checked />
-        <span>Slicer settings confirmed: Supports ({_esc(supports_txt)}), Brim ({_esc(brim_txt)}), Profile ({_esc(part_intent)}), Filament ({_esc(filament_txt)}) &amp; Temps ({_esc(temp_txt)})</span>
+        <span data-en="{chk1_en}" data-de="{chk1_de}">{chk1_en}</span>
       </label>
       <label class="flex items-center gap-2 cursor-pointer">
         <input type="checkbox" class="safety-chk accent-[var(--primary)]" checked />
-        <span>Build plate ({_esc(bed_type)}) is completely CLEAR of previous prints &amp; tools</span>
+        <span data-en="{chk2_en}" data-de="{chk2_de}">{chk2_en}</span>
       </label>
     </div>
   </div>
@@ -219,6 +232,21 @@ def render_safety_approval_card_html(
   <script>
   (function() {{
     const CARD_STATE = {state_json};
+    let curLang = CARD_STATE.lang === "de" ? "de" : "en";
+    function applyLang(lang) {{
+      curLang = lang;
+      document.documentElement.lang = lang;
+      document.querySelectorAll("[data-en]").forEach((el) => {{
+        const txt = el.getAttribute(lang === "de" ? "data-de" : "data-en");
+        if (txt !== null) el.textContent = txt;
+      }});
+      const btn = document.getElementById("btn-lang");
+      if (btn) btn.textContent = lang === "de" ? "EN" : "DE";
+    }}
+    const btnLang = document.getElementById("btn-lang");
+    if (btnLang) {{
+      btnLang.addEventListener("click", () => applyLang(curLang === "de" ? "en" : "de"));
+    }}
     function syncTheme() {{
       const pill = document.getElementById("status-pill");
       if (pill && CARD_STATE.printerStatus) {{
@@ -226,6 +254,7 @@ def render_safety_approval_card_html(
       }}
     }}
     window.addEventListener("themechange", syncTheme);
+    if (curLang === "de") applyLang("de");
     syncTheme();
   }})();
   </script>
@@ -236,6 +265,7 @@ def render_safety_approval_card_html(
     return {
         "mode": "safety_approval_card",
         "html": html_doc,
+        "language": lang_norm,
         "printer_model": str(redact_secrets(printer_model, data_dir=data_dir)),
         "estimated_weight_g": round(float(weight_g), 2),
         "estimated_duration": duration_txt,
@@ -255,6 +285,7 @@ def render_ui_preview(
     model_artifact_json: dict[str, Any] | None = None,
     printer_id: str = DEFAULT_PRINTER_ID,
     output_html_path: str | Path | None = None,
+    language: str = "en",
     data_dir: str | Path | None = None,
 ) -> dict[str, Any]:
     """Unified `bambu_render_ui_preview` dispatcher writing CSP-verified zero-CDN HTML to disk."""
@@ -279,12 +310,14 @@ def render_ui_preview(
         rendered = render_plate_viewer_3d_html(
             model_artifact_json=model_artifact_json,
             slice_sha256=slice_sha256,
+            language=language,
             data_dir=data_dir,
         )
     else:
         rendered = render_safety_approval_card_html(
             slice_sha256=slice_sha256,
             printer_id=printer_id,
+            language=language,
             data_dir=data_dir,
         )
 
