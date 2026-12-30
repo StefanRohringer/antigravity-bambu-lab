@@ -3,6 +3,8 @@
 **Version `1.0.0`** · **Lizenz: [MIT](LICENSE)** · **Autor: Stefan Rohringer** · **Plattform: Linux & macOS**  
 **Sprache / Language:** **[🇬🇧 English](README.md)** | **🇩🇪 Deutsch**
 
+![3D Print Studio for Bambu Lab](docs/assets/social-preview.jpg)
+
 **3D Print Studio for Bambu Lab** (`bambu-lab`, `v1.0.0`) ist ein eigenständiges All-in-One-**Antigravity-Plugin** (App, CLI & IDE unter Linux & macOS), das Text-Ideen im Chat durchgängig von CAD/Blender (integriertes `build123d` & `CadQuery` sowie lokales `OpenSCAD`, `FreeCAD` oder `Blender`) über 10-Punkte-Geometrie- & 6-Panel-QA, automatisches Slicing mit lokalen **Bambu Studio / OrcaSlicer** 1:1-Werksprofilen (Stützen, Brim, Infill → `.gcode.3mf` + `slice_sha256`), interaktive 3D-G-Code-Schichtvorschau (`EN / DE`) & Live-WLAN-Kamera bis zur Druckübergabe an **Bambu Lab 3D-Drucker** führt (`lan_direct` direkt über Heim-WLAN, `offline_3mf` für Bambu Studio / Bambu Connect oder `local_bridge` für Remote-Chats).
 
 - **Vollständiges Benutzerhandbuch (12 kopierfertige Beispiel-Prompts):** **[`docs/USER_GUIDE.de.md`](docs/USER_GUIDE.de.md)** ([English](docs/USER_GUIDE.md))
@@ -74,6 +76,7 @@
 ├── pyproject.toml                       # Projekt-Metadaten (v1.0.0, MIT) & pytest-Konfiguration
 ├── .agents/plugins.json                 # Workspace-Auto-Erkennung
 ├── docs/
+│   ├── assets/social-preview.jpg        # Projekt-Banner & Social-Preview-Grafik
 │   ├── USER_GUIDE.md                    # Komplett-Handbuch auf Englisch (12 Prompts)
 │   ├── USER_GUIDE.de.md                 # Komplett-Handbuch auf Deutsch (12 Prompts)
 │   └── de/                              # Deutsche Begleitdokumente (CHANGELOG, CONTRIBUTING, SECURITY, PRIVACY)
